@@ -151,6 +151,12 @@ public class GlobalExceptionHandler {
         return errorResponse(HttpStatus.METHOD_NOT_ALLOWED, ErrorCodes.BAD_REQUEST, message);
     }
 
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<ApiResponse<Void>> handleIllegalState(IllegalStateException ex) {
+        log.warn("Invalid state: {}", ex.getMessage());
+        return errorResponse(HttpStatus.CONFLICT, ErrorCodes.BAD_REQUEST, ex.getMessage());
+    }
+
     // ── Type Mismatch (e.g., sending 'abc' for @PathVariable Long productId)
     // ──────
 

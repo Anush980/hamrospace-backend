@@ -155,6 +155,9 @@ class ListingControllerTest {
 
         mockMvc.perform(get("/v1/listings")
                 .param("keyword", "flat")
+                .param("latitude", "27.7")
+                .param("longitude", "85.3")
+                .param("radiusKm", "5")
                 .param("pageSize", "7")
                 .param("sortBy", "rent")
                 .param("sortDirection", "asc"))
@@ -165,9 +168,47 @@ class ListingControllerTest {
         ArgumentCaptor<PaginationRequest> pageCaptor = ArgumentCaptor.forClass(PaginationRequest.class);
         verify(service).searchListings(filterCaptor.capture(), pageCaptor.capture());
         assertThat(filterCaptor.getValue().keyword()).isEqualTo("flat");
+        assertThat(filterCaptor.getValue().latitude()).isEqualTo(27.7);
+        assertThat(filterCaptor.getValue().longitude()).isEqualTo(85.3);
+        assertThat(filterCaptor.getValue().radiusKm()).isEqualTo(5.0);
         assertThat(pageCaptor.getValue().getPageSize()).isEqualTo(7);
         assertThat(pageCaptor.getValue().getSortBy()).isEqualTo("rent");
         assertThat(pageCaptor.getValue().getSortDirection()).isEqualTo("asc");
+    }
+
+    @Test
+    void publicSearchRejectsPartialRadiusParams() throws Exception {
+        mockMvc.perform(get("/v1/listings")
+                .param("latitude", "27.7")
+                .param("longitude", "85.3"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+
+        mockMvc.perform(get("/v1/listings")
+                .param("radiusKm", "5"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+
+        verify(service, never()).searchListings(any(), any());
+    }
+
+    @Test
+    void publicSearchRejectsInvalidRadiusParams() throws Exception {
+        mockMvc.perform(get("/v1/listings")
+                .param("latitude", "100")
+                .param("longitude", "85.3")
+                .param("radiusKm", "5"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+
+        mockMvc.perform(get("/v1/listings")
+                .param("latitude", "27.7")
+                .param("longitude", "85.3")
+                .param("radiusKm", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+
+        verify(service, never()).searchListings(any(), any());
     }
 
     @Test

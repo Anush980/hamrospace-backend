@@ -31,6 +31,9 @@ public record ListingUpdateRequest(
 
     String address,
 
+    @Size(max = 150, message = "Area must not exceed 150 characters")
+    String area,
+
     Double latitude,
 
     Double longitude,
@@ -65,4 +68,15 @@ public record ListingUpdateRequest(
     List<String> houseRules,
 
     Set<UUID> amenityIds
-) {}
+) {
+
+    public ListingUpdateRequest(String title, String description, String tagline, BigDecimal rent,
+            BigDecimal deposit, String address, Double latitude, Double longitude, PricingType pricingType,
+            Boolean available, Integer maxGuests, Integer bedrooms, Integer beds, Double bathrooms,
+            Integer areaSqFt, PropertyType propertyType, RoomType roomType, Instant availableFrom,
+            Integer minStayMonths, List<String> houseRules, Set<UUID> amenityIds) {
+        this(title, description, tagline, rent, deposit, address, null, latitude, longitude, pricingType,
+                available, maxGuests, bedrooms, beds, bathrooms, areaSqFt, propertyType, roomType,
+                availableFrom, minStayMonths, houseRules, amenityIds);
+    }
+}

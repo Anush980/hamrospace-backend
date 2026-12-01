@@ -1,7 +1,9 @@
 package com.anush.hamrospace.core.email.facade;
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.Year;
-
 import java.util.Map;
+import java.util.UUID;
 
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
@@ -98,6 +100,34 @@ public class EmailFacade {
                         "verifyUrl", verifyUrl,
                         "supportUrl", appProperties.getFrontendUrl() + "/support",
                         "year", currentYear()));
+        emailService.sendEmail(request);
+    }
+
+    @Async
+    public void sendPaymentReceivedEmail(String email, String fullName, String listingTitle, Instant moveInDate,
+            BigDecimal amount, String currency, String gateway, String reference, UUID bookingId) {
+
+        String bookingUrl = appProperties.getFrontendUrl() + "/bookings/" + bookingId;
+        String formattedAmount = currency + " " + amount.setScale(2);
+        String formattedMoveInDate = moveInDate == null ? "N/A" : moveInDate.toString();
+
+        SendEmailRequest request = new SendEmailRequest(
+                email,
+                null,
+                "Payment received for your " + appProperties.getName() + " booking",
+                "email/payment/payment-received.html",
+                Map.of(
+                        "appName", appProperties.getName(),
+                        "name", extractFirstName(fullName, email),
+                        "listingTitle", listingTitle == null ? "Listing" : listingTitle,
+                        "moveInDate", formattedMoveInDate,
+                        "amount", formattedAmount,
+                        "gateway", gateway == null ? "N/A" : gateway,
+                        "reference", reference == null ? "N/A" : reference,
+                        "bookingUrl", bookingUrl,
+                        "supportUrl", appProperties.getFrontendUrl() + "/support",
+                        "year", currentYear()));
+
         emailService.sendEmail(request);
     }
 

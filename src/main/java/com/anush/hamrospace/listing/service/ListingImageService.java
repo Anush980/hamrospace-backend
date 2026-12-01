@@ -1,16 +1,21 @@
 package com.anush.hamrospace.listing.service;
 
 import java.util.List;
+import java.util.UUID;
 
-import org.springframework.web.multipart.MultipartFile;
-
+import com.anush.hamrospace.listing.dto.request.ListingImagePresignRequest;
+import com.anush.hamrospace.listing.dto.request.ListingImageSyncRequest;
+import com.anush.hamrospace.listing.dto.response.ListingImagePresignResponse;
 import com.anush.hamrospace.listing.dto.response.ListingImageResponse;
+import com.anush.hamrospace.listing.entity.Listing;
 
 public interface ListingImageService {
 
-    List<ListingImageResponse> uploadListingImages(String listingId, List<MultipartFile> files);
+    ListingImagePresignResponse generatePresignUrls(UUID listingId, ListingImagePresignRequest request);
 
-    void removeListingImage(String listingId, String imageId);
+    ListingImageResponse syncListingImages(UUID listingId, ListingImageSyncRequest request);
 
-    ListingImageResponse setPrimaryImage(String listingId, String imageId);
+    List<String> syncImagesForListing(Listing listing, List<String> orderedObjectKeys);
+
+    void deleteObjectsFromStorage(List<String> objectKeys);
 }

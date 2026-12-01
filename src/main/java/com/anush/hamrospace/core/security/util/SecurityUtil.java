@@ -30,6 +30,14 @@ public static String getCurrentUsername(){
 public static UUID getCurrentUserId(){
     return getCurrentUser().getId();
 }
+
+public static UUID getCurrentUserIdOrNull(){
+    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+    if (authentication != null && authentication.getPrincipal() instanceof UserPrincipal userPrincipal) {
+        return userPrincipal.getId();
+    }
+    return null;
+}
 public static String getCurrentUserEmail(){
     return getCurrentUser().getEmail();
 }

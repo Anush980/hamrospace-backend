@@ -117,7 +117,42 @@
   {
     "name": "app.booking.fee-percentage",
     "type": "java.lang.String",
-    "description": "A description for 'app.booking.fee-percentage'"
+    "description": "Legacy monthly fee percentage"
+  },
+  {
+    "name": "app.booking.monthly-fee-percentage",
+    "type": "java.math.BigDecimal",
+    "description": "Booking fee percentage for PER_MONTH listings"
+  },
+  {
+    "name": "app.booking.nightly-fee-percentage",
+    "type": "java.math.BigDecimal",
+    "description": "Booking fee percentage for the first night of PER_NIGHT listings"
+  },
+  {
+    "name": "app.booking.nightly-min-fee",
+    "type": "java.math.BigDecimal",
+    "description": "Minimum booking fee for PER_NIGHT listings"
+  },
+  {
+    "name": "app.booking.nightly-max-fee",
+    "type": "java.math.BigDecimal",
+    "description": "Maximum booking fee for PER_NIGHT listings"
+  },
+  {
+    "name": "app.booking.platform-fee-share",
+    "type": "java.math.BigDecimal",
+    "description": "Platform share of the booking fee; the rest is credited to the owner"
+  },
+  {
+    "name": "app.booking.monthly-min-rent",
+    "type": "java.math.BigDecimal",
+    "description": "Minimum monthly rent accepted for PER_MONTH listings"
+  },
+  {
+    "name": "app.booking.payment-window-hours",
+    "type": "java.lang.Long",
+    "description": "Hours an accepted monthly request stays payable"
   },
   {
     "name": "app.storage.presign-expiration-seconds",
@@ -128,5 +163,40 @@
     "name": "app.storage.presign-expiration-duration",
     "type": "java.lang.String",
     "description": "A description for 'app.storage.presign-expiration-duration'"
+  },
+  {
+    "name": "app.payment.khalti.enabled",
+    "type": "java.lang.String",
+    "description": "A description for 'app.payment.khalti.enabled'"
+  },
+  {
+    "name": "app.payment.khalti.public-key",
+    "type": "java.lang.String",
+    "description": "A description for 'app.payment.khalti.public-key'"
+  },
+  {
+    "name": "app.payment.khalti.secret-key",
+    "type": "java.lang.String",
+    "description": "A description for 'app.payment.khalti.secret-key'"
+  },
+  {
+    "name": "app.payment.khalti.initiate-url",
+    "type": "java.lang.String",
+    "description": "A description for 'app.payment.khalti.initiate-url'"
+  },
+  {
+    "name": "app.payment.khalti.lookup-url",
+    "type": "java.lang.String",
+    "description": "A description for 'app.payment.khalti.lookup-url'"
+  },
+  {
+    "name": "app.payment.khalti.return-url",
+    "type": "java.lang.String",
+    "description": "A description for 'app.payment.khalti.return-url'"
+  },
+  {
+    "name": "app.payment.khalti.website-url",
+    "type": "java.lang.String",
+    "description": "A description for 'app.payment.khalti.website-url'"
   }
 ]}

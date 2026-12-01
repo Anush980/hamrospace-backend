@@ -35,8 +35,15 @@ import com.anush.hamrospace.booking.enums.BookingFeeStatus;
 import com.anush.hamrospace.booking.enums.BookingStatus;
 import com.anush.hamrospace.booking.service.BookingService;
 import com.anush.hamrospace.common.dto.response.PageResponse;
+import com.anush.hamrospace.common.enums.PaymentMethod;
 import com.anush.hamrospace.common.pagination.PaginationRequest;
 import com.anush.hamrospace.core.exception.handler.GlobalExceptionHandler;
+import com.anush.hamrospace.payment.dto.request.PaymentInitiateRequest;
+import com.anush.hamrospace.payment.dto.response.PaymentInitiateResponse;
+import com.anush.hamrospace.payment.enums.PaymentGatewayType;
+import com.anush.hamrospace.payment.enums.PaymentPurpose;
+import com.anush.hamrospace.payment.enums.PaymentTransactionStatus;
+import com.anush.hamrospace.payment.service.PaymentService;
 
 class BookingControllerTest {
 
@@ -44,14 +51,16 @@ class BookingControllerTest {
     private static final UUID LISTING_ID = UUID.randomUUID();
 
     private BookingService service;
+    private PaymentService paymentService;
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         service = mock(BookingService.class);
+        paymentService = mock(PaymentService.class);
         LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
-        mockMvc = MockMvcBuilders.standaloneSetup(new BookingController(service))
+        mockMvc = MockMvcBuilders.standaloneSetup(new BookingController(service, paymentService))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setValidator(validator)
                 .build();
@@ -144,6 +153,50 @@ class BookingControllerTest {
     }
 
     @Test
+    void getHostRequestsDelegates() throws Exception {
+        when(service.getHostRequests(any(PaginationRequest.class)))
+                .thenReturn(PageResponse.<BookingSummaryResponse>builder()
+                        .content(List.of())
+                        .page(0)
+                        .size(10)
+                        .totalElements(0)
+                        .totalPages(0)
+                        .build());
+
+        mockMvc.perform(get("/v1/bookings/requests"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        verify(service).getHostRequests(any(PaginationRequest.class));
+    }
+
+    @Test
+    void acceptBookingDelegates() throws Exception {
+        when(service.acceptBooking(BOOKING_ID)).thenReturn(detailedResponse());
+
+        mockMvc.perform(patch("/v1/bookings/{id}/accept", BOOKING_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(BOOKING_ID.toString()));
+
+        verify(service).acceptBooking(BOOKING_ID);
+    }
+
+    @Test
+    void rejectBookingDelegates() throws Exception {
+        when(service.rejectBooking(any(UUID.class), any(BookingCancelRequest.class)))
+                .thenReturn(detailedResponse());
+
+        mockMvc.perform(patch("/v1/bookings/{id}/reject", BOOKING_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cancellationReason\": \"Not a fit\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        verify(service).rejectBooking(org.mockito.ArgumentMatchers.eq(BOOKING_ID),
+                any(BookingCancelRequest.class));
+    }
+
+    @Test
     void confirmBookingDelegates() throws Exception {
         when(service.confirmBooking(BOOKING_ID)).thenReturn(detailedResponse());
 
@@ -211,13 +264,46 @@ class BookingControllerTest {
         assertThat(pageCaptor.getValue().getSortDirection()).isEqualTo("asc");
     }
 
+    @Test
+    void completeBookingDelegates() throws Exception {
+        when(service.completeBooking(BOOKING_ID)).thenReturn(detailedResponse());
+
+        mockMvc.perform(patch("/v1/bookings/{id}/complete", BOOKING_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        verify(service).completeBooking(BOOKING_ID);
+    }
+
+    @Test
+    void initiateBookingFeePaymentDelegates() throws Exception {
+        PaymentInitiateResponse response = new PaymentInitiateResponse(
+                UUID.randomUUID(), BOOKING_ID, PaymentGatewayType.KHALTI, PaymentPurpose.BOOKING_FEE,
+                PaymentTransactionStatus.PENDING, new BigDecimal("50.00"), "NPR",
+                "https://khalti.test/pay", Instant.now().plus(15, ChronoUnit.MINUTES));
+        when(paymentService.initiateBookingFeePayment(org.mockito.ArgumentMatchers.eq(BOOKING_ID), any(PaymentInitiateRequest.class)))
+                .thenReturn(response);
+
+        mockMvc.perform(post("/v1/bookings/{id}/payments/initiate", BOOKING_ID)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"gateway\":\"KHALTI\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.gateway").value("KHALTI"))
+                .andExpect(jsonPath("$.data.redirectUrl").value("https://khalti.test/pay"));
+
+        ArgumentCaptor<PaymentInitiateRequest> captor = ArgumentCaptor.forClass(PaymentInitiateRequest.class);
+        verify(paymentService).initiateBookingFeePayment(org.mockito.ArgumentMatchers.eq(BOOKING_ID), captor.capture());
+        assertThat(captor.getValue().gateway()).isEqualTo(PaymentGatewayType.KHALTI);
+    }
+
     private static BookingDetailedResponse detailedResponse() {
         return new BookingDetailedResponse(
                 BOOKING_ID, LISTING_ID, "Sunny apartment", "Kathmandu",
                 new BigDecimal("1000.00"), new BigDecimal("50.00"),
                 UUID.randomUUID(), "Guest Name", "guest@example.com", 2,
                 Instant.now().plus(30, ChronoUnit.DAYS),
-                BookingStatus.PENDING, BookingFeeStatus.PENDING,
+                BookingStatus.PENDING, BookingFeeStatus.PENDING, PaymentMethod.OTHER,
                 BigDecimal.ZERO, null, null, null, null, null, null);
     }
 

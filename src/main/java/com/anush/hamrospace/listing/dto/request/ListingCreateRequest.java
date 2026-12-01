@@ -37,6 +37,9 @@ public record ListingCreateRequest(
     @NotBlank(message = "Address is required")
     String address,
 
+    @Size(max = 150, message = "Area must not exceed 150 characters")
+    String area,
+
     @NotNull(message = "Latitude is required")
     Double latitude,
 
@@ -74,4 +77,15 @@ public record ListingCreateRequest(
     List<String> houseRules,
 
     Set<UUID> amenityIds
-) {}
+) {
+
+    public ListingCreateRequest(String title, String description, String tagline, BigDecimal rent,
+            BigDecimal deposit, String address, Double latitude, Double longitude, PricingType pricingType,
+            PropertyType propertyType, RoomType roomType, Integer maxGuests, Integer bedrooms, Integer beds,
+            Double bathrooms, Integer areaSqFt, Instant availableFrom, Integer minStayMonths,
+            List<String> houseRules, Set<UUID> amenityIds) {
+        this(title, description, tagline, rent, deposit, address, null, latitude, longitude, pricingType,
+                propertyType, roomType, maxGuests, bedrooms, beds, bathrooms, areaSqFt, availableFrom,
+                minStayMonths, houseRules, amenityIds);
+    }
+}

@@ -5,12 +5,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
+import org.locationtech.jts.geom.Point;
 import org.springframework.data.jpa.domain.Specification;
 
 import com.anush.hamrospace.listing.dto.request.ListingFilterRequest;
 import com.anush.hamrospace.listing.entity.Listing;
 
+import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
@@ -19,6 +22,11 @@ import jakarta.persistence.criteria.Subquery;
 public class ListingSpecification {
 
     public static Specification<Listing> buildSpecification(UUID hostId, ListingFilterRequest filter) {
+        return buildSpecification(hostId, filter, null);
+    }
+
+    public static Specification<Listing> buildSpecification(UUID hostId, ListingFilterRequest filter,
+            Point centerPoint) {
         return (root, query, cb) -> {
             if (query != null && Long.class != query.getResultType()) {
                 query.distinct(true);
@@ -72,10 +80,28 @@ public class ListingSpecification {
                         predicates.add(cb.exists(sub));
                     }
                 }
-                // TODO: radius search requires PostGIS ST_DWithin native query
+                if (hasRadius(filter) && centerPoint != null) {
+                    Path<Object> coordinates = root.get("coordinates");
+                    predicates.add(cb.isNotNull(coordinates));
+
+                    Expression<Double> distanceMeters = cb.function(
+                            "st_distancesphere",
+                            Double.class,
+                            coordinates,
+                            cb.literal(centerPoint));
+                    predicates.add(cb.le(distanceMeters, filter.radiusKm() * 1000.0d));
+                }
             }
 
             return cb.and(predicates.toArray(new Predicate[0]));
         };
+    }
+
+    private static boolean hasRadius(ListingFilterRequest filter) {
+        return filter != null
+                && filter.latitude() != null
+                && filter.longitude() != null
+                && filter.radiusKm() != null
+                && filter.radiusKm() > 0;
     }
 }

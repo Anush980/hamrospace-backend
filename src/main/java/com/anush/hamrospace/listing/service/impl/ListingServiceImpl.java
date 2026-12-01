@@ -6,6 +6,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
+import org.locationtech.jts.geom.Point;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -29,10 +30,12 @@ import com.anush.hamrospace.listing.dto.response.ListingDetailedResponse;
 import com.anush.hamrospace.listing.dto.response.ListingSummaryResponse;
 import com.anush.hamrospace.listing.entity.Listing;
 import com.anush.hamrospace.listing.enums.ListingStatus;
+import com.anush.hamrospace.listing.enums.PricingType;
 import com.anush.hamrospace.listing.mapper.ListingMapper;
 import com.anush.hamrospace.listing.repository.ListingRepository;
 import com.anush.hamrospace.listing.service.ListingService;
 import com.anush.hamrospace.listing.specification.ListingSpecification;
+import com.anush.hamrospace.listing.util.ListingPrivacy;
 import com.anush.hamrospace.listing.util.SpatialUtils;
 import com.anush.hamrospace.user.entity.User;
 import com.anush.hamrospace.user.repository.UserRepository;
@@ -59,7 +62,8 @@ public class ListingServiceImpl implements ListingService {
         UUID userId = SecurityUtil.getCurrentUserId();
         Pageable pageable = PaginationUtil.of(paginationRequest);
 
-        Specification<Listing> spec = ListingSpecification.buildSpecification(userId, filterRequest);
+        Specification<Listing> spec = ListingSpecification.buildSpecification(
+                userId, filterRequest, centerPoint(filterRequest));
         Page<Listing> listingsPage = listingRepository.findAll(spec, pageable);
 
         return PageResponse.from(listingsPage, listingMapper::toSummaryResponse);
@@ -72,7 +76,8 @@ public class ListingServiceImpl implements ListingService {
 
         Pageable pageable = PaginationUtil.of(paginationRequest);
 
-        Specification<Listing> spec = ListingSpecification.buildSpecification(null, filterRequest);
+        Specification<Listing> spec = ListingSpecification.buildSpecification(
+                null, filterRequest, centerPoint(filterRequest));
         Page<Listing> listingsPage = listingRepository.findAll(spec, pageable);
 
         return PageResponse.from(listingsPage, listingMapper::toSummaryResponse);
@@ -89,6 +94,7 @@ public class ListingServiceImpl implements ListingService {
 
     @Override
     public ListingDetailedResponse createListing(ListingCreateRequest request) {
+        validatePricingType(request.pricingType());
         UUID userId = SecurityUtil.getCurrentUserId();
         long currentListingCount = listingRepository.countByHostIdAndDeletedAtIsNull(userId);
 
@@ -100,6 +106,9 @@ public class ListingServiceImpl implements ListingService {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         Listing listing = listingMapper.toEntity(request);
+        listing.setArea(request.area() == null || request.area().isBlank()
+                ? ListingPrivacy.areaFromAddress(request.address())
+                : request.area());
         listing.setHost(host);
         listing.setSlug(generateUniqueSlug(request.title()));
         listing.setCoordinates(spatialUtils.createPoint(request.latitude(), request.longitude()));
@@ -115,10 +124,18 @@ public class ListingServiceImpl implements ListingService {
 
     @Override
     public ListingDetailedResponse updateListing(UUID listingId, ListingUpdateRequest request) {
+        if (request.pricingType() != null) {
+            validatePricingType(request.pricingType());
+        }
 
         Listing existingListing = findOwnedListing(listingId, "You can only update your own listing");
 
         listingMapper.updateListing(request, existingListing);
+        if (request.area() != null && !request.area().isBlank()) {
+            existingListing.setArea(request.area());
+        } else if (request.address() != null && !request.address().isBlank()) {
+            existingListing.setArea(ListingPrivacy.areaFromAddress(request.address()));
+        }
         if (request.amenityIds() != null) {
             existingListing.setAmenities(resolveAmenities(request.amenityIds()));
         }
@@ -161,6 +178,19 @@ public class ListingServiceImpl implements ListingService {
 
         existingListing.softDelete();
         listingRepository.save(existingListing);
+    }
+
+    private Point centerPoint(ListingFilterRequest filter) {
+        if (filter == null || filter.latitude() == null || filter.longitude() == null) {
+            return null;
+        }
+        return spatialUtils.createPoint(filter.latitude(), filter.longitude());
+    }
+
+    private void validatePricingType(PricingType pricingType) {
+        if (pricingType != PricingType.PER_MONTH && pricingType != PricingType.PER_NIGHT) {
+            throw new BadRequestException("Only PER_MONTH and PER_NIGHT listings are supported");
+        }
     }
 
     private Listing findOwnedListing(UUID listingId, String accessDeniedMessage) {

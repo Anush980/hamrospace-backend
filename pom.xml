@@ -84,6 +84,11 @@
             <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>
 
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-restclient</artifactId>
+        </dependency>
+
         <!-- Required for @Valid on request bodies / model attributes to actually run -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

@@ -34,6 +34,9 @@ public final class PublicPaths {
             // Public, read-only review listing for a listing (POST /v1/reviews stays authenticated)
             ApiPath.VERSION + "/reviews/listing/**",
 
+            // Khalti redirects the browser here after payment; the gateway verifies the transaction server-side
+            ApiPath.VERSION + ApiPath.PAYMENT + "/khalti/callback",
+
             // Error path — Spring Boot forwards here on exceptions; must be public
             "/error",
     };

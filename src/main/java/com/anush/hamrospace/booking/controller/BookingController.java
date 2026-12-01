@@ -6,6 +6,9 @@ import com.anush.hamrospace.booking.dto.request.BookingFilterRequest;
 import com.anush.hamrospace.booking.dto.response.BookingDetailedResponse;
 import com.anush.hamrospace.booking.dto.response.BookingSummaryResponse;
 import com.anush.hamrospace.booking.service.BookingService;
+import com.anush.hamrospace.payment.dto.request.PaymentInitiateRequest;
+import com.anush.hamrospace.payment.dto.response.PaymentInitiateResponse;
+import com.anush.hamrospace.payment.service.PaymentService;
 import com.anush.hamrospace.common.constants.ApiPath;
 import com.anush.hamrospace.common.dto.response.ApiResponse;
 import com.anush.hamrospace.common.dto.response.PageResponse;
@@ -32,6 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class BookingController {
 
     private final BookingService bookingService;
+    private final PaymentService paymentService;
 
     @GetMapping(ApiPath.ME)
     @Operation(summary = "Get all bookings")
@@ -63,6 +67,29 @@ public class BookingController {
         return ApiResponse.ok("Booking fetched successfully", bookingService.getBookingById(bookingId));
     }
 
+    @GetMapping("/requests")
+    @Operation(summary = "Get incoming monthly booking requests (host only)")
+    public ApiResponse<PageResponse<BookingSummaryResponse>> getHostRequests(
+            @Valid PaginationRequest paginationRequest) {
+        return ApiResponse.ok("Booking requests fetched successfully",
+                bookingService.getHostRequests(paginationRequest));
+    }
+
+    @PatchMapping(ApiPath.ID + "/accept")
+    @Operation(summary = "Accept a monthly booking request (host only)")
+    public ApiResponse<BookingDetailedResponse> acceptBooking(@PathVariable("id") UUID bookingId) {
+        return ApiResponse.ok("Booking request accepted successfully", bookingService.acceptBooking(bookingId));
+    }
+
+    @PatchMapping(ApiPath.ID + "/reject")
+    @Operation(summary = "Reject a booking request (host only)")
+    public ApiResponse<BookingDetailedResponse> rejectBooking(
+            @PathVariable("id") UUID bookingId,
+            @Valid @RequestBody BookingCancelRequest request) {
+        return ApiResponse.ok("Booking request rejected successfully",
+                bookingService.rejectBooking(bookingId, request));
+    }
+
     @PatchMapping(ApiPath.ID + "/confirm")
     @Operation(summary = "Confirm a booking (host only)")
     public ApiResponse<BookingDetailedResponse> confirmBooking(@PathVariable("id") UUID bookingId) {
@@ -81,11 +108,26 @@ public class BookingController {
         return ApiResponse.ok("Booking marked as no-show successfully", bookingService.markNoShow(bookingId));
     }
 
+    @PatchMapping(ApiPath.ID + "/complete")
+    @Operation(summary = "Mark a checked-in booking as completed (host only)")
+    public ApiResponse<BookingDetailedResponse> completeBooking(@PathVariable("id") UUID bookingId) {
+        return ApiResponse.ok("Booking completed successfully", bookingService.completeBooking(bookingId));
+    }
+
     @PatchMapping(ApiPath.ID + "/fee-paid")
     @Operation(summary = "Mark the booking fee as paid (admin only)")
     @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<Void> markBookingFeePaid(@PathVariable("id") UUID bookingId) {
         bookingService.markBookingFeePaid(bookingId);
         return ApiResponse.ok("Booking fee marked as paid successfully");
+    }
+
+    @PostMapping(ApiPath.ID + "/payments/initiate")
+    @Operation(summary = "Initiate booking fee payment")
+    public ApiResponse<PaymentInitiateResponse> initiateBookingFeePayment(
+            @PathVariable("id") UUID bookingId,
+            @Valid @RequestBody PaymentInitiateRequest request) {
+        return ApiResponse.ok("Payment initiated successfully",
+                paymentService.initiateBookingFeePayment(bookingId, request));
     }
 }

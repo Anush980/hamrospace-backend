@@ -20,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
@@ -47,6 +48,7 @@ import com.anush.hamrospace.review.dto.request.ReviewCreateRequest;
 import com.anush.hamrospace.review.dto.response.ReviewResponse;
 import com.anush.hamrospace.review.entity.Review;
 import com.anush.hamrospace.review.repository.ReviewRepository;
+import com.anush.hamrospace.review.service.ReviewImageService;
 import com.anush.hamrospace.review.service.impl.ReviewServiceImpl;
 import com.anush.hamrospace.user.entity.User;
 import com.anush.hamrospace.user.enums.UserRole;
@@ -74,6 +76,8 @@ class ReviewServiceImplTest {
     private UserRepository userRepository;
     @Mock
     private ListingRepository listingRepository;
+    @Mock
+    private ReviewImageService reviewImageService;
 
     @InjectMocks
     private ReviewServiceImpl service;
@@ -193,13 +197,106 @@ class ReviewServiceImplTest {
         verifyNoInteractions(bookingRepository, reviewRepository, userRepository, listingRepository);
     }
 
-    @Test
-    void createReviewRejectsBlankComment() {
-        ReviewCreateRequest request = new ReviewCreateRequest(BOOKING_ID, LISTING_ID, 5, "   ");
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = { "", "   " })
+    void createReviewWithRatingOnlySucceedsEvenWithoutAComment(String comment) {
+        Listing listing = listing();
+        Booking booking = booking(BookingStatus.COMPLETED, listing);
+        when(bookingRepository.findByIdAndGuestIdAndDeletedAtIsNull(BOOKING_ID, GUEST_ID))
+                .thenReturn(Optional.of(booking));
+        when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
+        when(reviewRepository.save(any(Review.class))).thenAnswer(invocation -> {
+            Review review = invocation.getArgument(0);
+            review.setId(REVIEW_ID);
+            return review;
+        });
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
+        when(reviewRepository.countVisibleByListingId(LISTING_ID)).thenReturn(1L);
+        when(reviewRepository.averageVisibleByListingId(LISTING_ID)).thenReturn(new BigDecimal("4.00"));
 
-        assertThatThrownBy(() -> service.createReview(request))
-                .isInstanceOf(BadRequestException.class);
-        verifyNoInteractions(bookingRepository, reviewRepository, userRepository, listingRepository);
+        ReviewResponse result = service.createReview(new ReviewCreateRequest(BOOKING_ID, LISTING_ID, 4, comment));
+
+        assertThat(result.id()).isEqualTo(REVIEW_ID);
+        assertThat(result.rating()).isEqualTo(4);
+        assertThat(result.comment()).isEqualTo(comment);
+
+        ArgumentCaptor<Review> reviewCaptor = ArgumentCaptor.forClass(Review.class);
+        verify(reviewRepository).save(reviewCaptor.capture());
+        Review saved = reviewCaptor.getValue();
+        assertThat(saved.getRating()).isEqualTo(4);
+        assertThat(saved.getComment()).isEqualTo(comment);
+        assertThat(saved.getListing()).isSameAs(listing);
+        assertThat(listing.getReviewCount()).isEqualTo(1);
+        assertThat(listing.getAverageRating()).isEqualByComparingTo("4.00");
+        verify(listingRepository).save(listing);
+    }
+
+    @Test
+    void createReviewWithFiveStarsAndNoCommentOrImagesSucceeds() {
+        Listing listing = listing();
+        Booking booking = booking(BookingStatus.COMPLETED, listing);
+        when(bookingRepository.findByIdAndGuestIdAndDeletedAtIsNull(BOOKING_ID, GUEST_ID))
+                .thenReturn(Optional.of(booking));
+        when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
+        when(reviewRepository.save(any(Review.class))).thenAnswer(invocation -> {
+            Review review = invocation.getArgument(0);
+            review.setId(REVIEW_ID);
+            return review;
+        });
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
+        when(reviewRepository.countVisibleByListingId(LISTING_ID)).thenReturn(1L);
+        when(reviewRepository.averageVisibleByListingId(LISTING_ID)).thenReturn(new BigDecimal("5.00"));
+        when(reviewImageService.toPublicUrls(any(Review.class))).thenReturn(List.of());
+
+        ReviewResponse result = service.createReview(new ReviewCreateRequest(BOOKING_ID, LISTING_ID, 5, null, null));
+
+        assertThat(result.rating()).isEqualTo(5);
+        assertThat(result.comment()).isNull();
+        assertThat(result.imageUrls()).isEmpty();
+        verify(reviewImageService).validateAndAttachImages(any(Review.class), eq(null));
+    }
+
+    @Test
+    void createReviewWithImagesAttachesImagesAndReturnsPublicUrls() {
+        Listing listing = listing();
+        Booking booking = booking(BookingStatus.COMPLETED, listing);
+        List<String> keys = List.of("reviews/" + BOOKING_ID + "/a.jpg", "reviews/" + BOOKING_ID + "/b.png");
+        List<String> urls = List.of("https://cdn.example.com/reviews/" + BOOKING_ID + "/a.jpg",
+                "https://cdn.example.com/reviews/" + BOOKING_ID + "/b.png");
+
+        when(bookingRepository.findByIdAndGuestIdAndDeletedAtIsNull(BOOKING_ID, GUEST_ID))
+                .thenReturn(Optional.of(booking));
+        when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
+        when(reviewRepository.save(any(Review.class))).thenAnswer(invocation -> {
+            Review review = invocation.getArgument(0);
+            review.setId(REVIEW_ID);
+            return review;
+        });
+        when(reviewImageService.toPublicUrls(any(Review.class))).thenReturn(urls);
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
+        when(reviewRepository.countVisibleByListingId(LISTING_ID)).thenReturn(1L);
+        when(reviewRepository.averageVisibleByListingId(LISTING_ID)).thenReturn(new BigDecimal("5.00"));
+
+        ReviewCreateRequest request = new ReviewCreateRequest(BOOKING_ID, LISTING_ID, 5, null, keys);
+        ReviewResponse result = service.createReview(request);
+
+        assertThat(result.imageUrls()).containsExactlyElementsOf(urls);
+        verify(reviewImageService).validateAndAttachImages(any(Review.class), eq(keys));
+        assertThat(listing.getReviewCount()).isEqualTo(1);
+        assertThat(listing.getAverageRating()).isEqualByComparingTo("5.00");
+        verify(listingRepository).save(listing);
+    }
+
+    @Test
+    void createReviewRejectsCheckedInButNotCompletedBooking() {
+        when(bookingRepository.findByIdAndGuestIdAndDeletedAtIsNull(BOOKING_ID, GUEST_ID))
+                .thenReturn(Optional.of(booking(BookingStatus.CHECKED_IN, listing())));
+
+        assertThatThrownBy(() -> service.createReview(validRequest()))
+                .isInstanceOf(ConflictException.class);
+        verify(reviewRepository, never()).save(any());
+        verify(reviewImageService, never()).validateAndAttachImages(any(), any());
     }
 
     @Test

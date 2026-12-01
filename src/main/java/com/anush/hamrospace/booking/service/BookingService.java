@@ -16,13 +16,22 @@ public interface BookingService {
 
     BookingDetailedResponse cancelBooking(UUID bookingId, BookingCancelRequest request);
 
+    BookingDetailedResponse acceptBooking(UUID bookingId);
+
+    BookingDetailedResponse rejectBooking(UUID bookingId, BookingCancelRequest request);
+
     BookingDetailedResponse confirmBooking(UUID bookingId);
 
     BookingDetailedResponse confirmCheckIn(UUID bookingId);
 
     BookingDetailedResponse markNoShow(UUID bookingId);
 
-    PageResponse<BookingSummaryResponse> getMyBookings(BookingFilterRequest filterRequest,PaginationRequest paginationRequest);
+    BookingDetailedResponse completeBooking(UUID bookingId);
+
+    PageResponse<BookingSummaryResponse> getMyBookings(BookingFilterRequest filterRequest,
+            PaginationRequest paginationRequest);
+
+    PageResponse<BookingSummaryResponse> getHostRequests(PaginationRequest paginationRequest);
 
     BookingDetailedResponse getBookingById(UUID bookingId);
 

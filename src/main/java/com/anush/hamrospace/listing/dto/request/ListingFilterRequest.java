@@ -5,18 +5,36 @@ import java.util.List;
 import java.util.UUID;
 
 import com.anush.hamrospace.listing.enums.PropertyType;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Positive;
 
 public record ListingFilterRequest(
     String keyword,
     BigDecimal minPrice,
     BigDecimal maxPrice,
-    Double latitude,
-    Double longitude,
-    Double radiusKm,
+    @Min(value = -90, message = "latitude must be between -90 and 90")
+    @Max(value = 90, message = "latitude must be between -90 and 90") Double latitude,
+    @Min(value = -180, message = "longitude must be between -180 and 180")
+    @Max(value = 180, message = "longitude must be between -180 and 180") Double longitude,
+    @Positive(message = "radiusKm must be greater than 0")
+    @Max(value = 100, message = "radiusKm must not exceed 100") Double radiusKm,
     PropertyType propertyType,
     String address,
     Boolean verifiedOnly,
     List<UUID> amenityIds
 ) {
-    
+
+    @JsonIgnore
+    @AssertTrue(message = "latitude, longitude and radiusKm must be provided together")
+    public boolean isRadiusComplete() {
+        boolean hasLatitude = latitude != null;
+        boolean hasLongitude = longitude != null;
+        boolean hasRadius = radiusKm != null;
+        return (!hasLatitude && !hasLongitude && !hasRadius)
+                || (hasLatitude && hasLongitude && hasRadius);
+    }
 }

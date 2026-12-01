@@ -21,7 +21,15 @@ public record BookingCreateRequest(
     Integer numberOfGuests,
 
     @Size(max = 500, message = "Notes must not exceed 500 characters")
-    String notes
+    String notes,
+
+    @Min(value = 1, message = "Number of nights must be at least 1")
+    Integer numberOfNights,
+
+    Boolean houseRulesAccepted
 ) {
 
+    public BookingCreateRequest(UUID listingId, Instant moveInDate, Integer numberOfGuests, String notes) {
+        this(listingId, moveInDate, numberOfGuests, notes, null, null);
+    }
 }

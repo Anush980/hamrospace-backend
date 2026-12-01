@@ -30,6 +30,22 @@ server:
 app:
   booking:
     fee-percentage: 10
+    monthly-fee-percentage: 10
+    nightly-fee-percentage: 20
+    nightly-min-fee: 200
+    nightly-max-fee: 1000
+    platform-fee-share: 20
+    monthly-min-rent: 1000
+    payment-window-hours: 24
+
+  payment:
+    khalti:
+      enabled: ${KHALTI_ENABLED:false}
+      secret-key: ${KHALTI_SECRET_KEY:}
+      initiate-url: https://khalti.com/api/v2/epayment/initiate/
+      lookup-url: https://khalti.com/api/v2/epayment/lookup/
+      return-url: ${KHALTI_RETURN_URL:${APP_BACKEND_URL:http://localhost:8080/api}/v1/payments/khalti/callback}
+      website-url: ${KHALTI_WEBSITE_URL}
 
   jwt:
     access-key: ${ACCESS_KEY}

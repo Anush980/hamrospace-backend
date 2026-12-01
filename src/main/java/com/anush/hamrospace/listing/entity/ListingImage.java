@@ -15,19 +15,18 @@ import lombok.Setter;
 @Getter
 @Setter
 @Table(name = "listing_images")
-public class ListingImage extends BaseEntity{
-    
+public class ListingImage extends BaseEntity {
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "listing_id", nullable = false)
     private Listing listing;
 
-    @Column(nullable = false)
-    private String imageUrl;
+    @Column(name = "object_key", nullable = false)
+    private String objectKey;
 
+    @Column(name = "alt_text")
     private String altText;
 
-    @Column(name = "is_primary", nullable = false)
-    private boolean primary = false;
-
+    @Column(name = "display_order", nullable = false)
     private Integer displayOrder;
 }

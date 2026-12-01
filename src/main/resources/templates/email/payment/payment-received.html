@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="supported-color-schemes" content="light dark" />
+  <title>Payment received - {{appName}}</title>
+  <style>
+    :root { color-scheme: light dark; supported-color-schemes: light dark; }
+    body { margin: 0; padding: 0; -webkit-text-size-adjust: 100%; }
+    table { border-collapse: collapse; }
+    @media only screen and (max-width: 600px) { .px { padding-left: 24px !important; padding-right: 24px !important; } }
+    @media (prefers-color-scheme: dark) {
+      .bg-page { background: #121216 !important; }
+      .card { background: #1C1C23 !important; border-color: #2D2D37 !important; }
+      .t-ink { color: #F5F5F7 !important; }
+      .t-body { color: #B8B9C6 !important; }
+      .t-muted { color: #8D8E9C !important; }
+      .detail { background: #23232B !important; border-color: #2D2D37 !important; }
+      .link { color: #FF7A8A !important; }
+    }
+  </style>
+</head>
+<body class="bg-page" style="margin:0;padding:0;background:#FBF6EE;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#FBF6EE;">We received your {{appName}} booking fee payment of {{amount}}.</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="bg-page" style="background:#FBF6EE;">
+    <tr>
+      <td align="center" style="padding:32px 16px 40px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="card" style="max-width:560px;width:100%;background:#FFFFFF;border:1px solid #EFE6D8;border-radius:20px;overflow:hidden;">
+          <tr><td style="height:5px;line-height:5px;font-size:0;background:#C8102E;">&nbsp;</td></tr>
+          <tr>
+            <td class="px" style="padding:32px 40px 0;">
+              <h2 class="t-ink" style="margin:0;font-size:22px;font-weight:900;color:#C8102E;letter-spacing:-0.5px;">{{appName}}.</h2>
+            </td>
+          </tr>
+          <tr>
+            <td class="px" style="padding:36px 40px 8px;">
+              <h1 class="t-ink" style="margin:0 0 12px;font-size:28px;line-height:1.25;font-weight:800;letter-spacing:-0.5px;color:#1B1B2F;">Payment received</h1>
+              <p class="t-body" style="margin:0;font-size:16px;line-height:1.65;color:#4A4A5C;">Hi {{name}}, we’ve received your booking fee payment. Your booking is now waiting for host confirmation.</p>
+            </td>
+          </tr>
+          <tr>
+            <td class="px" style="padding:24px 40px 0;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="detail" style="background:#FBF6EE;border:1px solid #EFE6D8;border-radius:14px;">
+                <tr><td style="padding:18px 20px;">
+                  <p class="t-muted" style="margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#6B6B7B;">Payment details</p>
+                  <p class="t-ink" style="margin:0 0 8px;font-size:15px;line-height:1.6;color:#1B1B2F;"><strong>Listing:</strong> {{listingTitle}}</p>
+                  <p class="t-ink" style="margin:0 0 8px;font-size:15px;line-height:1.6;color:#1B1B2F;"><strong>Move-in date:</strong> {{moveInDate}}</p>
+                  <p class="t-ink" style="margin:0 0 8px;font-size:15px;line-height:1.6;color:#1B1B2F;"><strong>Amount:</strong> {{amount}}</p>
+                  <p class="t-ink" style="margin:0 0 8px;font-size:15px;line-height:1.6;color:#1B1B2F;"><strong>Gateway:</strong> {{gateway}}</p>
+                  <p class="t-ink" style="margin:0;font-size:15px;line-height:1.6;color:#1B1B2F;"><strong>Reference:</strong> {{reference}}</p>
+                </td></tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td class="px" style="padding:24px 40px 0;">
+              <a href="{{bookingUrl}}" style="display:inline-block;padding:12px 20px;background:#C8102E;color:#FFFFFF;border-radius:999px;font-size:14px;font-weight:700;">View booking</a>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:32px 0 0;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="help" style="background:#FBF6EE;">
+                <tr><td class="px" style="padding:22px 40px;">
+                  <p class="t-ink" style="margin:0 0 2px;font-size:14px;font-weight:700;color:#1B1B2F;">Need help?</p>
+                  <p class="t-body" style="margin:0;font-size:13px;line-height:1.5;color:#4A4A5C;">Contact support at <a class="link" href="{{supportUrl}}" style="color:#C8102E;">{{supportUrl}}</a>.</p>
+                </td></tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;">
+          <tr><td align="center" style="padding:24px 16px 0;">
+            <p class="t-muted" style="margin:0;font-size:12px;line-height:1.6;color:#6B6B7B;">{{appName}} &middot; Kathmandu, Nepal &middot; &copy; {{year}}</p>
+          </td></tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

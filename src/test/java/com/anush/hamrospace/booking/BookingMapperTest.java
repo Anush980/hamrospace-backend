@@ -18,6 +18,7 @@ import com.anush.hamrospace.booking.enums.BookingFeeStatus;
 import com.anush.hamrospace.booking.enums.BookingStatus;
 import com.anush.hamrospace.booking.mapper.BookingMapper;
 import com.anush.hamrospace.booking.mapper.BookingMapperImpl;
+import com.anush.hamrospace.common.enums.PaymentMethod;
 import com.anush.hamrospace.common.mapper.MapStructMapperHelper;
 import com.anush.hamrospace.listing.entity.Listing;
 import com.anush.hamrospace.user.entity.Profile;
@@ -61,8 +62,9 @@ class BookingMapperTest {
         booking.setMonthlyRent(new BigDecimal("1000.00"));
         booking.setBookingFeeAmount(new BigDecimal("50.00"));
         booking.setNumberOfGuests(2);
-        booking.setStatus(BookingStatus.PENDING);
-        booking.setBookingFeeStatus(BookingFeeStatus.PENDING);
+        booking.setStatus(BookingStatus.PAID);
+        booking.setBookingFeeStatus(BookingFeeStatus.PAID);
+        booking.setPaymentMethod(PaymentMethod.KHALTI);
         booking.setNotes("Quiet, please");
 
         BookingDetailedResponse response = mapper.toDetailedResponse(booking);
@@ -78,8 +80,26 @@ class BookingMapperTest {
         assertThat(response.moveInDate()).isEqualTo(moveInDate);
         assertThat(response.monthlyRent()).isEqualByComparingTo("1000.00");
         assertThat(response.bookingFeeAmount()).isEqualByComparingTo("50.00");
-        assertThat(response.status()).isEqualTo(BookingStatus.PENDING);
+        assertThat(response.status()).isEqualTo(BookingStatus.PAID);
+        assertThat(response.paymentMethod()).isEqualTo(PaymentMethod.KHALTI);
         assertThat(response.notes()).isEqualTo("Quiet, please");
+    }
+
+    @Test
+    void toDetailedResponseHidesAddressAndOwnerContactBeforePayment() {
+        Listing listing = new Listing();
+        listing.setId(UUID.randomUUID());
+        listing.setAddress("Kathmandu");
+
+        Booking booking = new Booking();
+        booking.setListing(listing);
+        booking.setBookingFeeStatus(BookingFeeStatus.PENDING);
+
+        BookingDetailedResponse response = mapper.toDetailedResponse(booking);
+
+        assertThat(response.listingAddress()).isNull();
+        assertThat(response.ownerName()).isNull();
+        assertThat(response.ownerPhone()).isNull();
     }
 
     @Test

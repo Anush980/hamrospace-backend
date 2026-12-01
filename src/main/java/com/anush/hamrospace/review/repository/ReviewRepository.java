@@ -2,6 +2,7 @@ package com.anush.hamrospace.review.repository;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.Query;
@@ -13,6 +14,8 @@ import com.anush.hamrospace.review.entity.Review;
 public interface ReviewRepository extends AbstractRepository<Review> {
 
     boolean existsByBookingId(UUID bookingId);
+
+    Optional<Review> findByBookingIdAndDeletedAtIsNull(UUID bookingId);
 
     List<Review> findByListingIdAndHiddenFalseAndDeletedAtIsNull(UUID listingId);
 

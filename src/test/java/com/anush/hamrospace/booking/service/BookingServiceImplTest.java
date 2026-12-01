@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -25,7 +26,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
@@ -45,6 +45,7 @@ import com.anush.hamrospace.booking.enums.BookingStatus;
 import com.anush.hamrospace.booking.mapper.BookingMapper;
 import com.anush.hamrospace.booking.repository.BookingRepository;
 import com.anush.hamrospace.booking.service.impl.BookingServiceImpl;
+import com.anush.hamrospace.booking.util.BookingFeeCalculator;
 import com.anush.hamrospace.common.dto.response.PageResponse;
 import com.anush.hamrospace.common.pagination.PaginationRequest;
 import com.anush.hamrospace.common.pagination.PaginationUtil;
@@ -55,7 +56,10 @@ import com.anush.hamrospace.core.exception.http.ResourceNotFoundException;
 import com.anush.hamrospace.core.security.user.UserPrincipal;
 import com.anush.hamrospace.listing.entity.Listing;
 import com.anush.hamrospace.listing.enums.ListingStatus;
+import com.anush.hamrospace.listing.enums.PricingType;
 import com.anush.hamrospace.listing.repository.ListingRepository;
+import com.anush.hamrospace.review.entity.Review;
+import com.anush.hamrospace.review.repository.ReviewRepository;
 import com.anush.hamrospace.user.entity.User;
 import com.anush.hamrospace.user.enums.UserRole;
 import com.anush.hamrospace.user.enums.UserStatus;
@@ -73,7 +77,7 @@ class BookingServiceImplTest {
     private static final UUID OTHER_USER_ID = UUID.randomUUID();
     private static final UUID LISTING_ID = UUID.randomUUID();
     private static final UUID BOOKING_ID = UUID.randomUUID();
-    private static final BigDecimal RENT = new BigDecimal("10.10");
+    private static final BigDecimal RENT = new BigDecimal("1000.00");
 
     @Mock
     private UserRepository userRepository;
@@ -85,13 +89,29 @@ class BookingServiceImplTest {
     private ListingRepository listingRepository;
     @Mock
     private BookingProperties bookingProperties;
+    @Mock
+    private ReviewRepository reviewRepository;
 
-    @InjectMocks
     private BookingServiceImpl service;
 
     @BeforeEach
     void setUp() {
         authenticate(GUEST_ID);
+
+        BookingProperties defaults = new BookingProperties();
+        lenient().when(bookingProperties.getFeePercentage()).thenReturn(defaults.getFeePercentage());
+        lenient().when(bookingProperties.getMonthlyFeePercentage()).thenReturn(defaults.getMonthlyFeePercentage());
+        lenient().when(bookingProperties.getNightlyFeePercentage()).thenReturn(defaults.getNightlyFeePercentage());
+        lenient().when(bookingProperties.getNightlyMinFee()).thenReturn(defaults.getNightlyMinFee());
+        lenient().when(bookingProperties.getNightlyMaxFee()).thenReturn(defaults.getNightlyMaxFee());
+        lenient().when(bookingProperties.getPlatformFeeShare()).thenReturn(defaults.getPlatformFeeShare());
+        lenient().when(bookingProperties.getMonthlyMinRent()).thenReturn(defaults.getMonthlyMinRent());
+        lenient().when(bookingProperties.getPaymentWindowHours()).thenReturn(defaults.getPaymentWindowHours());
+
+        BookingFeeCalculator feeCalculator = new BookingFeeCalculator(bookingProperties);
+        service = new BookingServiceImpl(
+                userRepository, bookingRepository, bookingMapper, listingRepository, bookingProperties,
+                feeCalculator, reviewRepository);
     }
 
     @AfterEach
@@ -109,9 +129,7 @@ class BookingServiceImplTest {
 
         when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
         when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
-        when(bookingRepository.existsByListingIdAndMoveInDateAndStatusIn(
-                eq(LISTING_ID), eq(request.moveInDate()), anyCollection())).thenReturn(false);
-        when(bookingProperties.getFeePercentage()).thenReturn(new BigDecimal("5"));
+        when(bookingProperties.getMonthlyFeePercentage()).thenReturn(new BigDecimal("5"));
         when(bookingMapper.toEntity(request)).thenReturn(new Booking());
         saveReturnsArgument();
         when(bookingMapper.toDetailedResponse(any(Booking.class))).thenReturn(expected);
@@ -124,8 +142,8 @@ class BookingServiceImplTest {
         Booking saved = captor.getValue();
         assertThat(saved.getGuest().getId()).isEqualTo(GUEST_ID);
         assertThat(saved.getListing()).isSameAs(listing);
-        assertThat(saved.getMonthlyRent()).isEqualByComparingTo("10.10");
-        assertThat(saved.getBookingFeeAmount()).isEqualByComparingTo("0.51");
+        assertThat(saved.getMonthlyRent()).isEqualByComparingTo("1000.00");
+        assertThat(saved.getBookingFeeAmount()).isEqualByComparingTo("50.00");
         assertThat(saved.getBookingFeeAmount().scale()).isEqualTo(2);
         assertThat(saved.getNumberOfGuests()).isEqualTo(1);
     }
@@ -137,9 +155,6 @@ class BookingServiceImplTest {
 
         when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
         when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(bookableListing()));
-        when(bookingRepository.existsByListingIdAndMoveInDateAndStatusIn(
-                eq(LISTING_ID), eq(request.moveInDate()), anyCollection())).thenReturn(false);
-        when(bookingProperties.getFeePercentage()).thenReturn(new BigDecimal("10"));
         when(bookingMapper.toEntity(request)).thenReturn(new Booking());
         saveReturnsArgument();
         when(bookingMapper.toDetailedResponse(any(Booking.class))).thenReturn(expected);
@@ -149,7 +164,7 @@ class BookingServiceImplTest {
         ArgumentCaptor<Booking> captor = ArgumentCaptor.forClass(Booking.class);
         verify(bookingRepository).save(captor.capture());
         assertThat(captor.getValue().getNumberOfGuests()).isEqualTo(3);
-        assertThat(captor.getValue().getBookingFeeAmount()).isEqualByComparingTo("1.01");
+        assertThat(captor.getValue().getBookingFeeAmount()).isEqualByComparingTo("100.00");
     }
 
     @Test
@@ -210,11 +225,61 @@ class BookingServiceImplTest {
 
         when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
         when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(bookableListing()));
-        when(bookingRepository.existsByListingIdAndMoveInDateAndStatusIn(
-                eq(LISTING_ID), eq(request.moveInDate()), anyCollection())).thenReturn(true);
+        when(bookingRepository.existsByListingIdAndStatusIn(eq(LISTING_ID), anyCollection())).thenReturn(true);
 
         assertThatThrownBy(() -> service.createBooking(request)).isInstanceOf(ConflictException.class);
         verify(bookingRepository, never()).save(any());
+    }
+
+    @Test
+    void createBookingCreatesMonthlyRequestWithTenPercentFee() {
+        BookingCreateRequest request = bookingRequest(2);
+
+        when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(bookableListing()));
+        when(bookingMapper.toEntity(request)).thenReturn(new Booking());
+        saveReturnsArgument();
+        when(bookingMapper.toDetailedResponse(any(Booking.class))).thenReturn(mock(BookingDetailedResponse.class));
+
+        service.createBooking(request);
+
+        ArgumentCaptor<Booking> captor = ArgumentCaptor.forClass(Booking.class);
+        verify(bookingRepository).save(captor.capture());
+        Booking saved = captor.getValue();
+        assertThat(saved.getStatus()).isEqualTo(BookingStatus.REQUESTED);
+        assertThat(saved.getPricingType()).isEqualTo(PricingType.PER_MONTH);
+        assertThat(saved.getBookingFeeAmount()).isEqualByComparingTo("100.00");
+        assertThat(saved.getTotalPrice()).isEqualByComparingTo("1000.00");
+        assertThat(saved.getAmountDueAtCheckIn()).isEqualByComparingTo("920.00");
+        assertThat(saved.isHouseRulesAccepted()).isTrue();
+        assertThat(saved.getPaymentDueAt()).isNull();
+    }
+
+    @Test
+    void createBookingCreatesPerNightDirectBookingWithCappedFee() {
+        Listing listing = bookableListing();
+        listing.setPricingType(PricingType.PER_NIGHT);
+        listing.setRent(new BigDecimal("500.00"));
+        BookingCreateRequest request = new BookingCreateRequest(
+                LISTING_ID, Instant.now().plus(30, ChronoUnit.DAYS), 2, "Weekend stay", 3, null);
+
+        when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
+        when(bookingMapper.toEntity(request)).thenReturn(new Booking());
+        saveReturnsArgument();
+        when(bookingMapper.toDetailedResponse(any(Booking.class))).thenReturn(mock(BookingDetailedResponse.class));
+
+        service.createBooking(request);
+
+        ArgumentCaptor<Booking> captor = ArgumentCaptor.forClass(Booking.class);
+        verify(bookingRepository).save(captor.capture());
+        Booking saved = captor.getValue();
+        assertThat(saved.getStatus()).isEqualTo(BookingStatus.PENDING);
+        assertThat(saved.getPricingType()).isEqualTo(PricingType.PER_NIGHT);
+        assertThat(saved.getNumberOfNights()).isEqualTo(3);
+        assertThat(saved.getTotalPrice()).isEqualByComparingTo("1500.00");
+        assertThat(saved.getBookingFeeAmount()).isEqualByComparingTo("200.00");
+        assertThat(saved.getAmountDueAtCheckIn()).isEqualByComparingTo("1340.00");
     }
 
     // ── cancelBooking ────────────────────────────────────────────────────────
@@ -236,7 +301,7 @@ class BookingServiceImplTest {
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
         assertThat(booking.getCancellationReason()).isEqualTo("Plans changed");
         assertThat(booking.getCancelledAt()).isNotNull();
-        assertThat(booking.getRefundAmount()).isEqualByComparingTo("50.00");
+        assertThat(booking.getRefundAmount()).isEqualByComparingTo("40.00");
         assertThat(booking.getBookingFeeStatus()).isEqualTo(BookingFeeStatus.REFUNDED);
     }
 
@@ -269,6 +334,41 @@ class BookingServiceImplTest {
     }
 
     // ── host actions ─────────────────────────────────────────────────────────
+
+    @Test
+    void acceptBookingSetsAcceptedStatusAndPaymentWindow() {
+        authenticate(HOST_ID);
+        Booking booking = booking(BookingStatus.REQUESTED, BookingFeeStatus.PENDING);
+        when(bookingRepository.findByIdAndListingHostIdAndDeletedAtIsNull(BOOKING_ID, HOST_ID))
+                .thenReturn(Optional.of(booking));
+        saveReturnsArgument();
+        when(bookingMapper.toDetailedResponse(any(Booking.class)))
+                .thenReturn(mock(BookingDetailedResponse.class));
+
+        service.acceptBooking(BOOKING_ID);
+
+        verify(bookingRepository).save(booking);
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.ACCEPTED);
+        assertThat(booking.getAcceptedAt()).isNotNull();
+        assertThat(booking.getPaymentDueAt()).isAfter(Instant.now().plus(23, ChronoUnit.HOURS));
+    }
+
+    @Test
+    void rejectBookingSetsRejectedStatusForUnpaidRequest() {
+        authenticate(HOST_ID);
+        Booking booking = booking(BookingStatus.REQUESTED, BookingFeeStatus.PENDING);
+        when(bookingRepository.findByIdAndListingHostIdAndDeletedAtIsNull(BOOKING_ID, HOST_ID))
+                .thenReturn(Optional.of(booking));
+        saveReturnsArgument();
+        when(bookingMapper.toDetailedResponse(any(Booking.class)))
+                .thenReturn(mock(BookingDetailedResponse.class));
+
+        service.rejectBooking(BOOKING_ID, new BookingCancelRequest("Not a fit"));
+
+        verify(bookingRepository).save(booking);
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.REJECTED);
+        assertThat(booking.getCancellationReason()).isEqualTo("Not a fit");
+    }
 
     @Test
     void confirmBookingTransitionsPendingToConfirmed() {
@@ -315,6 +415,23 @@ class BookingServiceImplTest {
     void confirmCheckInRequiresConfirmedStatusAndSetsTimestamp() {
         authenticate(HOST_ID);
         Booking booking = booking(BookingStatus.CONFIRMED, BookingFeeStatus.PENDING);
+        when(bookingRepository.findByIdAndListingHostIdAndDeletedAtIsNull(BOOKING_ID, HOST_ID))
+                .thenReturn(Optional.of(booking));
+        saveReturnsArgument();
+        when(bookingMapper.toDetailedResponse(any(Booking.class)))
+                .thenReturn(mock(BookingDetailedResponse.class));
+
+        service.confirmCheckIn(BOOKING_ID);
+
+        verify(bookingRepository).save(booking);
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CHECKED_IN);
+        assertThat(booking.getCheckedInAt()).isNotNull();
+    }
+
+    @Test
+    void confirmCheckInAllowsPaidBooking() {
+        authenticate(HOST_ID);
+        Booking booking = booking(BookingStatus.PAID, BookingFeeStatus.PAID);
         when(bookingRepository.findByIdAndListingHostIdAndDeletedAtIsNull(BOOKING_ID, HOST_ID))
                 .thenReturn(Optional.of(booking));
         saveReturnsArgument();
@@ -449,6 +566,37 @@ class BookingServiceImplTest {
     }
 
     @Test
+    void getBookingByIdMarksCompletedPaidBookingAsReviewable() {
+        Booking booking = booking(BookingStatus.COMPLETED, BookingFeeStatus.PAID);
+        BookingDetailedResponse mapped = mock(BookingDetailedResponse.class);
+        BookingDetailedResponse enriched = mock(BookingDetailedResponse.class);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingMapper.toDetailedResponse(booking)).thenReturn(mapped);
+        when(reviewRepository.findByBookingIdAndDeletedAtIsNull(BOOKING_ID)).thenReturn(Optional.empty());
+        when(mapped.withReviewInfo(true, null)).thenReturn(enriched);
+
+        assertThat(service.getBookingById(BOOKING_ID)).isSameAs(enriched);
+        verify(mapped).withReviewInfo(true, null);
+    }
+
+    @Test
+    void getBookingByIdExposesReviewIdAndDisablesReviewWhenAlreadyReviewed() {
+        Booking booking = booking(BookingStatus.COMPLETED, BookingFeeStatus.PAID);
+        UUID reviewId = UUID.randomUUID();
+        Review review = new Review();
+        review.setId(reviewId);
+        BookingDetailedResponse mapped = mock(BookingDetailedResponse.class);
+        BookingDetailedResponse enriched = mock(BookingDetailedResponse.class);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingMapper.toDetailedResponse(booking)).thenReturn(mapped);
+        when(reviewRepository.findByBookingIdAndDeletedAtIsNull(BOOKING_ID)).thenReturn(Optional.of(review));
+        when(mapped.withReviewInfo(false, reviewId)).thenReturn(enriched);
+
+        assertThat(service.getBookingById(BOOKING_ID)).isSameAs(enriched);
+        verify(mapped).withReviewInfo(false, reviewId);
+    }
+
+    @Test
     void getBookingByIdDeniesUnrelatedUser() {
         authenticate(OTHER_USER_ID);
         Booking booking = booking(BookingStatus.PENDING, BookingFeeStatus.PENDING);
@@ -491,7 +639,7 @@ class BookingServiceImplTest {
 
     private static BookingCreateRequest bookingRequest(Integer numberOfGuests) {
         return new BookingCreateRequest(
-                LISTING_ID, Instant.now().plus(30, ChronoUnit.DAYS), numberOfGuests, "Please call first");
+                LISTING_ID, Instant.now().plus(30, ChronoUnit.DAYS), numberOfGuests, "Please call first", null, true);
     }
 
     private static Booking booking(BookingStatus status, BookingFeeStatus feeStatus) {
@@ -499,9 +647,13 @@ class BookingServiceImplTest {
         booking.setId(BOOKING_ID);
         booking.setGuest(user(GUEST_ID));
         booking.setListing(bookableListing());
+        booking.setPricingType(PricingType.PER_MONTH);
         booking.setMonthlyRent(RENT);
         booking.setBookingFeeAmount(new BigDecimal("50.00"));
         booking.setBookingFeeStatus(feeStatus);
+        if (feeStatus == BookingFeeStatus.PAID) {
+            booking.setBookingFeePaidAt(Instant.now());
+        }
         booking.setStatus(status);
         booking.setMoveInDate(Instant.now().plus(30, ChronoUnit.DAYS));
         booking.setNumberOfGuests(1);
@@ -514,7 +666,9 @@ class BookingServiceImplTest {
         listing.setHost(user(HOST_ID));
         listing.setTitle("Sunny apartment");
         listing.setAddress("Kathmandu");
+        listing.setArea("Kathmandu");
         listing.setRent(RENT);
+        listing.setPricingType(PricingType.PER_MONTH);
         listing.setMaxGuests(4);
         listing.setActive(true);
         listing.setAvailable(true);

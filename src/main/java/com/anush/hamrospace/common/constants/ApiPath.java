@@ -47,4 +47,6 @@ public class ApiPath {
     public static final String LISTING= "/listings";
     
     public static final String REVIEW= "/reviews";
+
+    public static final String PAYMENT = "/payments";
 }

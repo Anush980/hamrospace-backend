@@ -10,19 +10,23 @@ import com.anush.hamrospace.listing.dto.request.ListingCreateRequest;
 import com.anush.hamrospace.listing.dto.request.ListingUpdateRequest;
 import com.anush.hamrospace.listing.dto.response.ListingDetailedResponse;
 import com.anush.hamrospace.listing.dto.response.ListingSummaryResponse;
-import org.mapstruct.MappingTarget;
 import com.anush.hamrospace.listing.entity.Listing;
+import org.mapstruct.MappingTarget;
 
 @Mapper(componentModel = "spring", uses = { DefaultImageMapper.class,
         MapStructMapperHelper.class }, nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
 public interface ListingMapper {
 
-    @Mapping(target = "coverImageUrl", expression = "java(list.getCoverImageUrl())")
+    @Mapping(target = "coverImageUrl", source = "coverImageObjectKey", qualifiedByName = "toListingImageUrl")
+    @Mapping(target = "address", expression = "java(com.anush.hamrospace.listing.util.ListingPrivacy.address(list))")
     ListingSummaryResponse toSummaryResponse(Listing list);
 
     @Mapping(target = "host.userId", source = "host.id")
     @Mapping(target = "host.fullName", source = "host.profile.fullName")
     @Mapping(target = "host.profileImageUrl", source = "host.profile.profileImageUrl")
+    @Mapping(target = "address", expression = "java(com.anush.hamrospace.listing.util.ListingPrivacy.address(list))")
+    @Mapping(target = "latitude", expression = "java(com.anush.hamrospace.listing.util.ListingPrivacy.latitude(list))")
+    @Mapping(target = "longitude", expression = "java(com.anush.hamrospace.listing.util.ListingPrivacy.longitude(list))")
     ListingDetailedResponse toDetailedResponse(Listing list);
 
     @Mapping(target = "amenities", ignore = true)
@@ -30,5 +34,4 @@ public interface ListingMapper {
 
     @Mapping(target = "amenities", ignore = true)
     void updateListing(ListingUpdateRequest request, @MappingTarget Listing listing);
-
 }

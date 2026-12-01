@@ -1,15 +1,21 @@
 package com.anush.hamrospace.review.entity;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import com.anush.hamrospace.booking.entity.Booking;
 import com.anush.hamrospace.common.entity.BaseEntity;
 import com.anush.hamrospace.listing.entity.Listing;
 import com.anush.hamrospace.user.entity.User;
 
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
@@ -39,9 +45,22 @@ public class Review extends BaseEntity {
     @Column(nullable = false)
     private Integer rating;
 
-    @Column(columnDefinition = "TEXT", nullable = false)
+    @Column(columnDefinition = "TEXT")
     private String comment;
 
     @Column(name = "is_hidden", nullable = false)
     private boolean hidden = false;
+
+    @OneToMany(mappedBy = "review", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("displayOrder ASC")
+    private List<ReviewImage> images = new ArrayList<>();
+
+    public void addImage(ReviewImage image) {
+        images.add(image);
+        image.setReview(this);
+    }
+
+    public void clearImages() {
+        images.clear();
+    }
 }

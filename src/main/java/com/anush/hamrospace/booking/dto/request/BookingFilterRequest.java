@@ -2,7 +2,7 @@ package com.anush.hamrospace.booking.dto.request;
 
 import com.anush.hamrospace.booking.enums.BookingFeeStatus;
 import com.anush.hamrospace.booking.enums.BookingStatus;
-import com.anush.hamrospace.booking.enums.PaymentMethod;
+import com.anush.hamrospace.common.enums.PaymentMethod;
 
 public record BookingFilterRequest(
     String keyword,

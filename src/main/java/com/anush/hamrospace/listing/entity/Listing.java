@@ -3,8 +3,10 @@ package com.anush.hamrospace.listing.entity;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 import org.locationtech.jts.geom.Point;
@@ -71,6 +73,9 @@ public class Listing extends BaseEntity {
 
     @Column(nullable = false)
     private String address;
+
+    @Column(name = "area")
+    private String area;
 
     @Column(nullable = false, columnDefinition = "geometry(Point, 4326)")
     private Point coordinates;
@@ -145,12 +150,16 @@ public class Listing extends BaseEntity {
         image.setListing(null);
     }
 
-public String getCoverImageUrl() {
+public String getCoverImageObjectKey() {
+    if (images == null || images.isEmpty()) {
+        return null;
+    }
     return images.stream()
-            .filter(img -> img != null && img.isPrimary())
-            .map(img -> img != null ? img.getImageUrl() : null) // Explicit null safety check
-            .findFirst()
-            .orElseGet(() -> images.isEmpty() ? null : images.get(0).getImageUrl());
+            .filter(Objects::nonNull)
+            .filter(img -> img.getObjectKey() != null && !img.getObjectKey().isBlank())
+            .min(Comparator.comparingInt(img -> img.getDisplayOrder() != null ? img.getDisplayOrder() : Integer.MAX_VALUE))
+            .map(img -> img.getObjectKey())
+            .orElse(null);
 }
 
 public Double getLatitude() {

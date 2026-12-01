@@ -2,8 +2,9 @@ package com.anush.hamrospace.booking.enums;
 
 public enum PaymentStatus {
     PENDING,
-    SUCCESS,
+    CANCELLED,
     FAILED,
+    COMPLETED,
     REFUNDED,
     PARTIAL_REFUNED
 }

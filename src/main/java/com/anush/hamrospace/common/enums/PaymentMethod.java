@@ -1,4 +1,4 @@
-package com.anush.hamrospace.booking.enums;
+package com.anush.hamrospace.common.enums;
 
 public enum PaymentMethod {
     ESEWA,

@@ -112,7 +112,7 @@ class AdminUserControllerTest {
 
     @Test
     void initiatePasswordResetDelegatesWithPathId() throws Exception {
-        mockMvc.perform(post("/v1/admin/users/{id}/password-reset", USER_ID))
+        mockMvc.perform(post("/v1/admin/users/{id}/reset-password", USER_ID))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 

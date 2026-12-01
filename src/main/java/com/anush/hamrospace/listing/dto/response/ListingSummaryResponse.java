@@ -15,6 +15,7 @@ public record ListingSummaryResponse(
     BigDecimal rent,
     PricingType pricingType,
     String address,
+    String area,
     PropertyType propertyType,
     RoomType roomType,
     boolean verified,
@@ -24,5 +25,12 @@ public record ListingSummaryResponse(
     String coverImageUrl,
     String rejectionReason
 ) {
-    
+
+    public ListingSummaryResponse(UUID id, String title, String slug, String tagline, BigDecimal rent,
+            PricingType pricingType, String address, PropertyType propertyType, RoomType roomType,
+            boolean verified, boolean available, BigDecimal averageRating, Integer reviewCount,
+            String coverImageUrl, String rejectionReason) {
+        this(id, title, slug, tagline, rent, pricingType, address, null, propertyType, roomType, verified,
+                available, averageRating, reviewCount, coverImageUrl, rejectionReason);
+    }
 }

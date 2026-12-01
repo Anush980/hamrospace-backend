@@ -291,6 +291,22 @@ class ListingServiceImplTest {
 
     @SuppressWarnings({ "rawtypes", "unchecked" })
     @Test
+    void searchListingsBuildsCenterPointForRadiusFilter() {
+        PaginationRequest paginationRequest = new PaginationRequest();
+        Pageable pageable = PaginationUtil.of(paginationRequest);
+        when(listingRepository.findAll(any(Specification.class), eq(pageable)))
+                .thenReturn(new PageImpl<>(List.of(), pageable, 0));
+        when(spatialUtils.createPoint(27.7, 85.3)).thenReturn(mock(Point.class));
+
+        ListingFilterRequest filter = new ListingFilterRequest(
+                null, null, null, 27.7, 85.3, 5.0, null, null, null, null);
+        service.searchListings(filter, paginationRequest);
+
+        verify(spatialUtils).createPoint(27.7, 85.3);
+    }
+
+    @SuppressWarnings({ "rawtypes", "unchecked" })
+    @Test
     void getMyListingsUsesCurrentUserIdInSpec() {
         Listing listing = ownedListing();
         ListingSummaryResponse summary = mock(ListingSummaryResponse.class);

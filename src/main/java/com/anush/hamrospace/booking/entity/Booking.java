@@ -5,9 +5,10 @@ import java.time.Instant;
 
 import com.anush.hamrospace.booking.enums.BookingFeeStatus;
 import com.anush.hamrospace.booking.enums.BookingStatus;
-import com.anush.hamrospace.booking.enums.PaymentMethod;
 import com.anush.hamrospace.common.entity.BaseEntity;
+import com.anush.hamrospace.common.enums.PaymentMethod;
 import com.anush.hamrospace.listing.entity.Listing;
+import com.anush.hamrospace.listing.enums.PricingType;
 import com.anush.hamrospace.user.entity.User;
 
 import jakarta.persistence.Column;
@@ -41,15 +42,40 @@ public class Booking extends BaseEntity {
     @Column(name = "move_in_date", nullable = false)
     private Instant moveInDate;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "pricing_type", nullable = false)
+    private PricingType pricingType = PricingType.PER_MONTH;
+
     @Column(name = "monthly_rent", nullable = false, precision = 12, scale = 2)
-    private BigDecimal monthlyRent; // snapshot of rent at booking time
+    private BigDecimal monthlyRent; // snapshot of nightly/monthly price at booking time
+
+    @Column(name = "total_price", nullable = false, precision = 12, scale = 2)
+    private BigDecimal totalPrice;
 
     @Column(name = "booking_fee_amount", nullable = false, precision = 12, scale = 2)
-    private BigDecimal bookingFeeAmount; 
+    private BigDecimal bookingFeeAmount;
+
+    @Column(name = "platform_fee_amount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal platformFeeAmount;
+
+    @Column(name = "owner_credit_amount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal ownerCreditAmount;
+
+    @Column(name = "amount_due_at_check_in", nullable = false, precision = 12, scale = 2)
+    private BigDecimal amountDueAtCheckIn;
+
+    @Column(name = "number_of_nights", nullable = false)
+    private Integer numberOfNights = 1;
+
+    @Column(name = "house_rules_accepted", nullable = false)
+    private boolean houseRulesAccepted = false;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "booking_fee_status", nullable = false)
     private BookingFeeStatus bookingFeeStatus = BookingFeeStatus.PENDING;
+
+    @Column(name = "booking_fee_paid_at")
+    private Instant bookingFeePaidAt;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
@@ -58,6 +84,12 @@ public class Booking extends BaseEntity {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private PaymentMethod paymentMethod= PaymentMethod.OTHER;
+
+    @Column(name = "accepted_at")
+    private Instant acceptedAt;
+
+    @Column(name = "payment_due_at")
+    private Instant paymentDueAt;
 
     @Column(name = "checked_in_at")
     private Instant checkedInAt;

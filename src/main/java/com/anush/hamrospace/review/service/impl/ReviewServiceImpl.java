@@ -9,7 +9,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.StringUtils;
 
 import com.anush.hamrospace.booking.entity.Booking;
 import com.anush.hamrospace.booking.enums.BookingStatus;
@@ -27,6 +26,7 @@ import com.anush.hamrospace.review.dto.request.ReviewCreateRequest;
 import com.anush.hamrospace.review.dto.response.ReviewResponse;
 import com.anush.hamrospace.review.entity.Review;
 import com.anush.hamrospace.review.repository.ReviewRepository;
+import com.anush.hamrospace.review.service.ReviewImageService;
 import com.anush.hamrospace.review.service.ReviewService;
 import com.anush.hamrospace.user.entity.Profile;
 import com.anush.hamrospace.user.entity.User;
@@ -43,6 +43,7 @@ public class ReviewServiceImpl implements ReviewService {
     private final BookingRepository bookingRepository;
     private final UserRepository userRepository;
     private final ListingRepository listingRepository;
+    private final ReviewImageService reviewImageService;
 
     @Override
     public ReviewResponse createReview(ReviewCreateRequest request) {
@@ -50,10 +51,6 @@ public class ReviewServiceImpl implements ReviewService {
                 || request.rating() < 1 || request.rating() > 5) {
             throw new BadRequestException("Rating must be between 1 and 5");
         }
-        // if (!StringUtils.hasText(request.comment())) {
-        //     throw new BadRequestException("Comment must not be blank");
-        // }
-
         UUID currentUserId = SecurityUtil.getCurrentUserId();
 
         Booking booking = bookingRepository.findByIdAndGuestIdAndDeletedAtIsNull(request.bookingId(), currentUserId)
@@ -80,6 +77,7 @@ public class ReviewServiceImpl implements ReviewService {
         review.setTargetUser(listing.getHost());
         review.setRating(request.rating());
         review.setComment(request.comment());
+        reviewImageService.validateAndAttachImages(review, request.imageObjectKeys());
 
         Review saved = reviewRepository.save(review);
         recalculateListingRating(listing.getId());
@@ -133,6 +131,7 @@ public class ReviewServiceImpl implements ReviewService {
                 review.getRating(),
                 review.getComment(),
                 review.isHidden(),
+                reviewImageService.toPublicUrls(review),
                 review.getCreatedAt());
     }
 }

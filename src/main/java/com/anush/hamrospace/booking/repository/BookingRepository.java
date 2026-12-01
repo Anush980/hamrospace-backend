@@ -5,6 +5,9 @@ import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
 import com.anush.hamrospace.booking.entity.Booking;
 import com.anush.hamrospace.booking.enums.BookingStatus;
 import com.anush.hamrospace.common.repository.AbstractRepository;
@@ -17,4 +20,11 @@ public interface BookingRepository extends AbstractRepository<Booking> {
 
     boolean existsByListingIdAndMoveInDateAndStatusIn(UUID listingId, Instant moveInDate,
             Collection<BookingStatus> statuses);
+
+    boolean existsByListingIdAndStatusIn(UUID listingId, Collection<BookingStatus> statuses);
+
+    Page<Booking> findByListingHostIdAndDeletedAtIsNullAndStatusIn(
+            UUID hostId, Collection<BookingStatus> statuses, Pageable pageable);
+
+    java.util.List<Booking> findByStatusAndPaymentDueAtBefore(BookingStatus status, Instant now);
 }
