@@ -28,6 +28,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -58,6 +59,8 @@ import com.anush.hamrospace.listing.entity.Listing;
 import com.anush.hamrospace.listing.enums.ListingStatus;
 import com.anush.hamrospace.listing.enums.PricingType;
 import com.anush.hamrospace.listing.repository.ListingRepository;
+import com.anush.hamrospace.notification.enums.NotificationType;
+import com.anush.hamrospace.notification.event.BookingNotificationEvent;
 import com.anush.hamrospace.review.entity.Review;
 import com.anush.hamrospace.review.repository.ReviewRepository;
 import com.anush.hamrospace.user.entity.User;
@@ -91,6 +94,8 @@ class BookingServiceImplTest {
     private BookingProperties bookingProperties;
     @Mock
     private ReviewRepository reviewRepository;
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     private BookingServiceImpl service;
 
@@ -111,7 +116,7 @@ class BookingServiceImplTest {
         BookingFeeCalculator feeCalculator = new BookingFeeCalculator(bookingProperties);
         service = new BookingServiceImpl(
                 userRepository, bookingRepository, bookingMapper, listingRepository, bookingProperties,
-                feeCalculator, reviewRepository);
+                feeCalculator, reviewRepository, eventPublisher);
     }
 
     @AfterEach
@@ -384,6 +389,15 @@ class BookingServiceImplTest {
 
         verify(bookingRepository).save(booking);
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+
+        ArgumentCaptor<BookingNotificationEvent> eventCaptor =
+                ArgumentCaptor.forClass(BookingNotificationEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        BookingNotificationEvent event = eventCaptor.getValue();
+        assertThat(event.recipientId()).isEqualTo(GUEST_ID);
+        assertThat(event.type()).isEqualTo(NotificationType.BOOKING_CONFIRMED);
+        assertThat(event.bookingId()).isEqualTo(BOOKING_ID);
+        assertThat(event.title()).contains("confirmed");
     }
 
     @Test

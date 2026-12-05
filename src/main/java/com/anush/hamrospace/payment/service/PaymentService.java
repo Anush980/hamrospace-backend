@@ -13,4 +13,6 @@ public interface PaymentService {
     PaymentVerificationResponse verifyPayment(UUID paymentId);
 
     PaymentVerificationResponse handleKhaltiCallback(String pidx);
+
+    // thee is no refund bro
 }

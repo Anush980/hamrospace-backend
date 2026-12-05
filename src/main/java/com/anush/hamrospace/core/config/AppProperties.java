@@ -9,8 +9,20 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 @ConfigurationProperties(prefix = "app")
 public class AppProperties {
-    
+
     private final String name;
     private final String frontendUrl;
     private final String otpExpiryMinutes = "15";
+
+    public String getName() {
+        return name;
+    }
+
+    public String getFrontendUrl() {
+        return frontendUrl;
+    }
+
+    public String getOtpExpiryMinutes() {
+        return otpExpiryMinutes;
+    }
 }

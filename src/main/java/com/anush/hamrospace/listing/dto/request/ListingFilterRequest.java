@@ -29,12 +29,30 @@ public record ListingFilterRequest(
 ) {
 
     @JsonIgnore
-    @AssertTrue(message = "latitude, longitude and radiusKm must be provided together")
+    @AssertTrue(message = "latitude and longitude must be provided together; radiusKm requires both")
     public boolean isRadiusComplete() {
         boolean hasLatitude = latitude != null;
         boolean hasLongitude = longitude != null;
         boolean hasRadius = radiusKm != null;
-        return (!hasLatitude && !hasLongitude && !hasRadius)
-                || (hasLatitude && hasLongitude && hasRadius);
+
+        if (hasLatitude != hasLongitude) {
+            return false;
+        }
+        return !hasRadius || hasLatitude;
+    }
+
+    @JsonIgnore
+    public ListingFilterRequest withRadiusKm(Double newRadiusKm) {
+        return new ListingFilterRequest(
+                keyword,
+                minPrice,
+                maxPrice,
+                latitude,
+                longitude,
+                newRadiusKm,
+                propertyType,
+                address,
+                verifiedOnly,
+                amenityIds);
     }
 }

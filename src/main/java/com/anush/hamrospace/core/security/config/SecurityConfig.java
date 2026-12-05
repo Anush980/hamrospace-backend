@@ -39,12 +39,26 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(PublicPaths.PUBLIC_PATHS).permitAll()
-                        // Public listing browse/detail only. A UUID regex is used so that
-                        // GET /v1/listings/me stays authenticated.
-                        .requestMatchers(new RegexRequestMatcher("^/v1/listings/?$", "GET")).permitAll()
+                        // Public listing browse/detail, recommendation feed and amenities. A UUID regex
+                        // is used so that GET /v1/listings/me stays authenticated. The optional query
+                        // suffix keeps paginated/detail requests public.
+                        .requestMatchers(HttpMethod.GET, "/v1/listings", "/v1/listings/",
+                                "/v1/recommendations/home", "/v1/recommendations/home/",
+                                "/v1/amenities", "/v1/amenities/").permitAll()
                         .requestMatchers(new RegexRequestMatcher(
-                                "^/v1/listings/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                                "^(?:/api)?/v1/listings/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?:\\?.*)?$",
                                 "GET")).permitAll()
+                        // Allow anonymous device token registration for promo/push (guest devices).
+                        .requestMatchers(HttpMethod.POST,
+                                "/v1/notifications/devices", "/v1/notifications/devices/",
+                                "/api/v1/notifications/devices", "/api/v1/notifications/devices/").permitAll()
+                        .requestMatchers(HttpMethod.DELETE,
+                                "/v1/notifications/devices", "/v1/notifications/devices/",
+                                "/api/v1/notifications/devices", "/api/v1/notifications/devices/").permitAll()
+                        // Public promotional/announcement feed (no auth).
+                        .requestMatchers(HttpMethod.GET,
+                                "/v1/notifications/public", "/v1/notifications/public/",
+                                "/api/v1/notifications/public", "/api/v1/notifications/public/").permitAll()
                         .requestMatchers(ApiPath.VERSION + ApiPath.ADMIN + "/**").hasRole("ADMIN")
                         .requestMatchers(ApiPath.VERSION + "/uploads/**").permitAll()
                         .anyRequest().authenticated())

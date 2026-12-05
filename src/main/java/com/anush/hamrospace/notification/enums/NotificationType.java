@@ -1,0 +1,15 @@
+package com.anush.hamrospace.notification.enums;
+
+public enum NotificationType {
+    BOOKING_REQUESTED,
+    BOOKING_ACCEPTED,
+    BOOKING_CONFIRMED,
+    BOOKING_REJECTED,
+    BOOKING_CANCELLED,
+    BOOKING_CHECKED_IN,
+    BOOKING_COMPLETED,
+    BOOKING_NO_SHOW,
+    BOOKING_PAYMENT_REQUIRED,
+    PROMOTION,
+    ANNOUNCEMENT
+}

@@ -125,7 +125,8 @@ class ListingServiceImplTest {
         assertThat(saved.getAmenities()).containsExactly(amenity);
         assertThat(saved.isActive()).isTrue();
         assertThat(saved.isAvailable()).isTrue();
-        assertThat(saved.getStatus()).isEqualTo(ListingStatus.PENDING);
+        assertThat(saved.getStatus()).isEqualTo(ListingStatus.ACTIVE);
+        assertThat(saved.getAvailableFrom()).isNotNull();
     }
 
     @Test

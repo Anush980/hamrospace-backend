@@ -17,6 +17,7 @@ import com.anush.hamrospace.user.entity.User;
 public interface UserProfileMapper {
 
     @Mapping(target = "userId", source = "user.id")
+    @Mapping(target = "isEmailVerified",source = "user.emailVerified")
     @Mapping(source = "profile.profileImageUrl",target = "profileImageUrl", qualifiedByName = "toAvatarImageUrl",conditionExpression = DefaultImageMapper.ALWAYS_RESOLVE_IMAGE)
     UserProfileSummaryResponse toSummaryResponse(User user,Profile profile);
 
@@ -24,7 +25,7 @@ public interface UserProfileMapper {
     @Mapping(target = "createdAt", source = "profile.createdAt")
     @Mapping(target = "updatedAt", source = "profile.updatedAt")
      @Mapping(source = "profile.profileImageUrl",target = "profileImageUrl", qualifiedByName = "toAvatarImageUrl",conditionExpression = DefaultImageMapper.ALWAYS_RESOLVE_IMAGE)
-    @Mapping(target = "isEmailVerified",ignore = true)
+    @Mapping(target = "isEmailVerified",source = "user.emailVerified")
     UserProfileDetailedResponse toDetailedResponse(User user,Profile profile);
 
 

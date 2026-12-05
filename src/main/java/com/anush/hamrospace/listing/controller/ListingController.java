@@ -82,7 +82,7 @@ public class ListingController {
             @Valid ListingFilterRequest filterRequest,
             @Valid PaginationRequest paginationRequest) {
         return ApiResponse.ok("Listings fetched successfully",
-                listingService.searchListings(filterRequest, paginationRequest));
+                listingService.searchListingsPublic(filterRequest, paginationRequest));
     }
 
     @GetMapping(ApiPath.ID)

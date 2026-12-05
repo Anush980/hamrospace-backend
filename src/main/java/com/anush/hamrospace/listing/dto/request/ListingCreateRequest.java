@@ -6,9 +6,11 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import com.anush.hamrospace.core.config.jackson.LenientInstantDeserializer;
 import com.anush.hamrospace.listing.enums.PricingType;
 import com.anush.hamrospace.listing.enums.PropertyType;
 import com.anush.hamrospace.listing.enums.RoomType;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
@@ -69,6 +71,7 @@ public record ListingCreateRequest(
 
     Integer areaSqFt,
 
+    @JsonDeserialize(using = LenientInstantDeserializer.class)
     Instant availableFrom,
 
     @Min(value = 1, message = "Minimum stay months must be at least 1")

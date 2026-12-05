@@ -12,6 +12,7 @@ public record UserProfileSummaryResponse(
         String fullName,
         UserRole role,
         String profileImageUrl,
+         boolean isEmailVerified,
         PreferredLanguage preferredLanguage,
         UiTheme uiTheme
 ) {}

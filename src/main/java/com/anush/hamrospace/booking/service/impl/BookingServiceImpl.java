@@ -7,6 +7,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -40,6 +41,8 @@ import com.anush.hamrospace.listing.entity.Listing;
 import com.anush.hamrospace.listing.enums.ListingStatus;
 import com.anush.hamrospace.listing.enums.PricingType;
 import com.anush.hamrospace.listing.repository.ListingRepository;
+import com.anush.hamrospace.notification.enums.NotificationType;
+import com.anush.hamrospace.notification.event.BookingNotificationEvent;
 import com.anush.hamrospace.review.entity.Review;
 import com.anush.hamrospace.review.repository.ReviewRepository;
 import com.anush.hamrospace.user.entity.User;
@@ -77,6 +80,7 @@ public class BookingServiceImpl implements BookingService {
     private final BookingProperties bookingProperties;
     private final BookingFeeCalculator feeCalculator;
     private final ReviewRepository reviewRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     public BookingDetailedResponse createBooking(BookingCreateRequest request) {
@@ -88,6 +92,10 @@ public class BookingServiceImpl implements BookingService {
 
         Listing listing = listingRepository.findByIdAndDeletedAtIsNull(request.listingId())
                 .orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
+
+        if (listing.getHost() != null && guestId.equals(listing.getHost().getId())) {
+            throw new BadRequestException("You can't book your own listing");
+        }
 
         PricingType pricingType = supportedPricingType(listing);
         validateListingAvailable(listing, pricingType, request.moveInDate());
@@ -102,8 +110,11 @@ public class BookingServiceImpl implements BookingService {
                 ? request.numberOfNights()
                 : 1;
 
-        if (pricingType == PricingType.PER_MONTH && !Boolean.TRUE.equals(request.houseRulesAccepted())) {
-            throw new BadRequestException("House rules must be accepted before requesting a monthly booking");
+        boolean hasHouseRules = listing.getHouseRules() != null && listing.getHouseRules().stream()
+                .anyMatch(rule -> rule != null && !rule.isBlank());
+
+        if (hasHouseRules && !Boolean.TRUE.equals(request.houseRulesAccepted())) {
+            throw new BadRequestException("House rules must be accepted before requesting this booking");
         }
 
         if (pricingType == PricingType.PER_NIGHT) {
@@ -135,6 +146,9 @@ public class BookingServiceImpl implements BookingService {
                 : BookingStatus.PENDING);
 
         Booking savedBooking = bookingRepository.save(booking);
+        publishBookingNotification(savedBooking, NotificationType.BOOKING_REQUESTED,
+                "New booking request",
+                "You have a new booking request for " + safeListingTitle(savedBooking) + ".");
         return bookingMapper.toDetailedResponse(savedBooking);
     }
 
@@ -167,6 +181,9 @@ public class BookingServiceImpl implements BookingService {
         }
 
         Booking savedBooking = bookingRepository.save(booking);
+        publishBookingNotification(savedBooking, NotificationType.BOOKING_CANCELLED,
+                "Booking cancelled",
+                "A booking for " + safeListingTitle(savedBooking) + " was cancelled.");
         return bookingMapper.toDetailedResponse(savedBooking);
     }
 
@@ -193,6 +210,9 @@ public class BookingServiceImpl implements BookingService {
         booking.setPaymentDueAt(now.plus(bookingProperties.getPaymentWindowHours(), ChronoUnit.HOURS));
 
         Booking savedBooking = bookingRepository.save(booking);
+        publishBookingNotification(savedBooking, NotificationType.BOOKING_ACCEPTED,
+                "Booking request accepted",
+                "Your booking request for " + safeListingTitle(savedBooking) + " was accepted. Please complete payment.");
         return bookingMapper.toDetailedResponse(savedBooking);
     }
 
@@ -212,6 +232,9 @@ public class BookingServiceImpl implements BookingService {
         booking.setCancellationReason(request.cancellationReason());
 
         Booking savedBooking = bookingRepository.save(booking);
+        publishBookingNotification(savedBooking, NotificationType.BOOKING_REJECTED,
+                "Booking request rejected",
+                "Your booking request for " + safeListingTitle(savedBooking) + " was rejected.");
         return bookingMapper.toDetailedResponse(savedBooking);
     }
 
@@ -225,6 +248,9 @@ public class BookingServiceImpl implements BookingService {
 
         booking.setStatus(BookingStatus.CONFIRMED);
         Booking savedBooking = bookingRepository.save(booking);
+        publishBookingNotification(savedBooking, NotificationType.BOOKING_CONFIRMED,
+                "Booking confirmed",
+                "Your booking for " + safeListingTitle(savedBooking) + " has been confirmed.");
         return bookingMapper.toDetailedResponse(savedBooking);
     }
 
@@ -399,5 +425,31 @@ public class BookingServiceImpl implements BookingService {
         return booking.getListing() != null
                 && booking.getListing().getHost() != null
                 && userId.equals(booking.getListing().getHost().getId());
+    }
+
+    private void publishBookingNotification(Booking booking, NotificationType type, String title, String message) {
+        UUID recipientId = resolveNotificationRecipientId(booking, type);
+        if (recipientId == null) {
+            return;
+        }
+        eventPublisher.publishEvent(new BookingNotificationEvent(recipientId, type, title, message, booking.getId()));
+    }
+
+    private UUID resolveNotificationRecipientId(Booking booking, NotificationType type) {
+        return switch (type) {
+            case BOOKING_REQUESTED, BOOKING_CANCELLED ->
+                booking.getListing() != null && booking.getListing().getHost() != null
+                        ? booking.getListing().getHost().getId()
+                        : null;
+            default -> booking.getGuest() != null ? booking.getGuest().getId() : null;
+        };
+    }
+
+    private String safeListingTitle(Booking booking) {
+        if (booking.getListing() == null || booking.getListing().getTitle() == null
+                || booking.getListing().getTitle().isBlank()) {
+            return "your listing";
+        }
+        return booking.getListing().getTitle();
     }
 }

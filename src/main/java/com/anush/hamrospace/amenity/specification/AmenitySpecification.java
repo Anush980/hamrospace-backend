@@ -31,18 +31,18 @@ public class AmenitySpecification {
                 if (StringUtils.hasText(request.search())) {
                     String searchPattern = "%" + request.search().trim().toUpperCase() + "%";
 
-                    Predicate nameMatch = criteriaBuilder.like(criteriaBuilder.upper(root.get("customerName")),
+                    Predicate nameMatch = criteriaBuilder.like(criteriaBuilder.upper(root.get("name")),
                             searchPattern);
 
                     predicates.add(criteriaBuilder.or(nameMatch));
                 }
 
                 if (Objects.nonNull(request.isActive())) {
-                    predicates.add(criteriaBuilder.equal(root.get("isActive"), request.isActive()));
+                    predicates.add(criteriaBuilder.equal(root.get("active"), request.isActive()));
                 }
 
                 if (Objects.nonNull(request.isFeatured())) {
-                    predicates.add(criteriaBuilder.equal(root.get("isFeatured"), request.isFeatured()));
+                    predicates.add(criteriaBuilder.equal(root.get("featured"), request.isFeatured()));
                 }
             }
             return criteriaBuilder.and(predicates.toArray(new Predicate[0]));

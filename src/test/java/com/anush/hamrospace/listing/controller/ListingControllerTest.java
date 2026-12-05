@@ -150,7 +150,7 @@ class ListingControllerTest {
 
     @Test
     void publicSearchDelegatesWithFiltersAndPagination() throws Exception {
-        when(service.searchListings(any(ListingFilterRequest.class), any(PaginationRequest.class)))
+        when(service.searchListingsPublic(any(ListingFilterRequest.class), any(PaginationRequest.class)))
                 .thenReturn(emptyPage());
 
         mockMvc.perform(get("/v1/listings")
@@ -166,7 +166,7 @@ class ListingControllerTest {
 
         ArgumentCaptor<ListingFilterRequest> filterCaptor = ArgumentCaptor.forClass(ListingFilterRequest.class);
         ArgumentCaptor<PaginationRequest> pageCaptor = ArgumentCaptor.forClass(PaginationRequest.class);
-        verify(service).searchListings(filterCaptor.capture(), pageCaptor.capture());
+        verify(service).searchListingsPublic(filterCaptor.capture(), pageCaptor.capture());
         assertThat(filterCaptor.getValue().keyword()).isEqualTo("flat");
         assertThat(filterCaptor.getValue().latitude()).isEqualTo(27.7);
         assertThat(filterCaptor.getValue().longitude()).isEqualTo(85.3);
@@ -178,11 +178,14 @@ class ListingControllerTest {
 
     @Test
     void publicSearchRejectsPartialRadiusParams() throws Exception {
+        when(service.searchListingsPublic(any(ListingFilterRequest.class), any(PaginationRequest.class)))
+                .thenReturn(emptyPage());
+
+        // lat/lng without radius is now allowed (distance boost, no hard cutoff)
         mockMvc.perform(get("/v1/listings")
                 .param("latitude", "27.7")
                 .param("longitude", "85.3"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+                .andExpect(status().isOk());
 
         mockMvc.perform(get("/v1/listings")
                 .param("radiusKm", "5"))

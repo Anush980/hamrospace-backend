@@ -39,7 +39,7 @@ public class ListingSpecification {
                 predicates.add(cb.equal(root.get("host").get("id"), hostId));
             } else {
                 // Public search must only expose listings that are switched on and bookable.
-                // Status is intentionally not checked: newly created listings are PENDING by design.
+                // Status is intentionally not checked: newly created listings may be PENDING by design.
                 predicates.add(cb.isTrue(root.get("active")));
                 predicates.add(cb.isTrue(root.get("available")));
             }
@@ -49,7 +49,9 @@ public class ListingSpecification {
                     String pattern = "%" + filter.keyword().trim().toLowerCase(Locale.ROOT) + "%";
                     predicates.add(cb.or(
                             cb.like(cb.lower(root.get("title")), pattern),
-                            cb.like(cb.lower(root.get("address")), pattern)));
+                            cb.like(cb.lower(root.get("tagline")), pattern),
+                            cb.like(cb.lower(root.get("address")), pattern),
+                            cb.like(cb.lower(root.get("description")), pattern)));
                 }
                 if (filter.address() != null && !filter.address().isBlank()) {
                     String addressPattern = "%" + filter.address().trim().toLowerCase(Locale.ROOT) + "%";

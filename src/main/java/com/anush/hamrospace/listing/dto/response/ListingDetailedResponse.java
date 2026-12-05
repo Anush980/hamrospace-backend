@@ -46,6 +46,7 @@ public record ListingDetailedResponse(
         HostResponse host,
         Instant createdAt,
         Instant updatedAt,
-        String rejectionReason) {
+        String rejectionReason,
+        boolean active) {
 
 }

@@ -17,6 +17,9 @@ public interface ListingService {
     PageResponse<ListingSummaryResponse> searchListings(ListingFilterRequest filterRequest,
             PaginationRequest paginationRequest);
 
+    PageResponse<ListingSummaryResponse> searchListingsPublic(ListingFilterRequest filterRequest,
+            PaginationRequest paginationRequest);
+
     ListingDetailedResponse getListingById(UUID listingId);
 
     ListingDetailedResponse createListing(ListingCreateRequest request);

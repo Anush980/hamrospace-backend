@@ -1,5 +1,6 @@
 package com.anush.hamrospace.user.repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -25,4 +26,6 @@ public interface UserRepository extends AbstractRepository<User> {
     long countByRole(UserRole role);
 
     long countByStatus(UserStatus status);
+
+    List<User> findByStatusAndDeletedAtIsNull(UserStatus status);
 } 

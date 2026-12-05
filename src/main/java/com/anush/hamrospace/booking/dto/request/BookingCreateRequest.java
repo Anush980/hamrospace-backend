@@ -3,6 +3,9 @@ package com.anush.hamrospace.booking.dto.request;
 import java.time.Instant;
 import java.util.UUID;
 
+import com.anush.hamrospace.core.config.jackson.LenientInstantDeserializer;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+
 import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -15,6 +18,7 @@ public record BookingCreateRequest(
 
     @NotNull(message = "Move-in date is required")
     @Future(message = "Move-in date must be in the future")
+    @JsonDeserialize(using = LenientInstantDeserializer.class)
     Instant moveInDate,
 
     @Min(value = 1, message = "At least 1 guest")

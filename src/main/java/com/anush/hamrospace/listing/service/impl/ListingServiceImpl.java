@@ -1,5 +1,6 @@
 package com.anush.hamrospace.listing.service.impl;
 
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -58,7 +59,6 @@ public class ListingServiceImpl implements ListingService {
     @Transactional(readOnly = true)
     public PageResponse<ListingSummaryResponse> getMyListings(ListingFilterRequest filterRequest,
             PaginationRequest paginationRequest) {
-
         UUID userId = SecurityUtil.getCurrentUserId();
         Pageable pageable = PaginationUtil.of(paginationRequest);
 
@@ -73,14 +73,30 @@ public class ListingServiceImpl implements ListingService {
     @Transactional(readOnly = true)
     public PageResponse<ListingSummaryResponse> searchListings(ListingFilterRequest filterRequest,
             PaginationRequest paginationRequest) {
+        return searchPublicListings(filterRequest, paginationRequest);
+    }
 
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<ListingSummaryResponse> searchListingsPublic(ListingFilterRequest filterRequest,
+            PaginationRequest paginationRequest) {
+        return searchPublicListings(filterRequest, paginationRequest);
+    }
+
+    private PageResponse<ListingSummaryResponse> searchPublicListings(ListingFilterRequest filterRequest,
+            PaginationRequest paginationRequest) {
         Pageable pageable = PaginationUtil.of(paginationRequest);
-
         Specification<Listing> spec = ListingSpecification.buildSpecification(
                 null, filterRequest, centerPoint(filterRequest));
         Page<Listing> listingsPage = listingRepository.findAll(spec, pageable);
-
         return PageResponse.from(listingsPage, listingMapper::toSummaryResponse);
+    }
+
+    private Point centerPoint(ListingFilterRequest filter) {
+        if (filter == null || filter.latitude() == null || filter.longitude() == null) {
+            return null;
+        }
+        return spatialUtils.createPoint(filter.latitude(), filter.longitude());
     }
 
     @Override
@@ -89,6 +105,7 @@ public class ListingServiceImpl implements ListingService {
         Listing listing = listingRepository.findByIdAndDeletedAtIsNull(listingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
 
+                
         return listingMapper.toDetailedResponse(listing);
     }
 
@@ -115,10 +132,10 @@ public class ListingServiceImpl implements ListingService {
         listing.setAmenities(resolveAmenities(request.amenityIds()));
         listing.setActive(true);
         listing.setAvailable(true);
-        listing.setStatus(ListingStatus.PENDING);
+        listing.setAvailableFrom(Instant.now());
+        listing.setStatus(ListingStatus.ACTIVE);
 
         Listing saved = listingRepository.save(listing);
-
         return listingMapper.toDetailedResponse(saved);
     }
 
@@ -178,13 +195,6 @@ public class ListingServiceImpl implements ListingService {
 
         existingListing.softDelete();
         listingRepository.save(existingListing);
-    }
-
-    private Point centerPoint(ListingFilterRequest filter) {
-        if (filter == null || filter.latitude() == null || filter.longitude() == null) {
-            return null;
-        }
-        return spatialUtils.createPoint(filter.latitude(), filter.longitude());
     }
 
     private void validatePricingType(PricingType pricingType) {
