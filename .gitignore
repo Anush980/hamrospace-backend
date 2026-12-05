@@ -34,8 +34,10 @@ build/
 
 .env
 src/main/resources/application-dev.yml
+firebase-service-account.json
 
 uploads/
 
 # Local learning docs (do not commit)
 dont/
+docs/
