@@ -1,0 +1,104 @@
+package com.anush.hamrospace.core.seed;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Random;
+
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.context.annotation.Profile;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+
+import com.anush.hamrospace.homeservice.entity.HomeService;
+import com.anush.hamrospace.homeservice.entity.ServiceCategory;
+import com.anush.hamrospace.homeservice.repository.HomeServiceRepository;
+import com.anush.hamrospace.homeservice.repository.ServiceCategoryRepository;
+import com.anush.hamrospace.listing.util.SpatialUtils;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+@Component
+@Profile("dev")
+@Order(50)
+@RequiredArgsConstructor
+@Slf4j
+public class HomeServiceSeeder implements CommandLineRunner {
+
+    private final ServiceCategoryRepository categoryRepository;
+    private final HomeServiceRepository homeServiceRepository;
+    private final SpatialUtils spatialUtils;
+
+    @Override
+    public void run(String... args) {
+        seedCategories();
+        seedProviders();
+    }
+
+    private void seedCategories() {
+        List<String[]> defaults = List.of(
+                new String[]{"Electrician", "electrical_services", "Wiring, repair, installation"},
+                new String[]{"Plumber", "plumbing", "Pipes, leaks, fittings"},
+                new String[]{"Mover", "local_shipping", "Home shifting and transport"},
+                new String[]{"Cleaning", "cleaning_services", "Home and office cleaning"},
+                new String[]{"Painter", "format_paint", "Interior and exterior painting"},
+                new String[]{"Carpenter", "handyman", "Furniture and wood work"}
+        );
+        for (String[] d : defaults) {
+            if (categoryRepository.findByNameIgnoreCaseAndDeletedAtIsNull(d[0]).isEmpty()) {
+                ServiceCategory c = new ServiceCategory();
+                c.setName(d[0]);
+                c.setIconKey(d[1]);
+                c.setDescription(d[2]);
+                c.setActive(true);
+                categoryRepository.save(c);
+            }
+        }
+    }
+
+    private void seedProviders() {
+        if (homeServiceRepository.count() > 0) return;
+
+        List<ServiceCategory> cats = categoryRepository.findByDeletedAtIsNullOrderByNameAsc();
+        if (cats.isEmpty()) return;
+
+        String[] names = {
+                "Ramesh Shrestha", "Sita Karki", "Bikash Tamang", "Anita Gurung", "Dipak Adhikari",
+                "Sunita Rai", "Prakash Thapa", "Nabin Lama", "Kabita Basnet", "Suman Maharjan"
+        };
+        String[] areas = {"Baneshwor", "Koteshwor", "Lalitpur", "Kalanki", "Chabahil", "Maharajgunj", "Kirtipur", "Bhaktapur"};
+        double[][] coords = {
+                {27.6947, 85.3390}, {27.6792, 85.3497}, {27.6667, 85.3167}, {27.6931, 85.2817},
+                {27.7172, 85.3467}, {27.7361, 85.3300}, {27.6781, 85.2772}, {27.6710, 85.4298}
+        };
+        String[] phones = {"9801000001","9801000002","9801000003","9801000004","9801000005","9801000006","9801000007","9801000008","9801000009","9801000010"};
+        String[] offers = {
+                "General repair, installation, and maintenance.",
+                "Emergency service available. Home visit.",
+                "Affordable rates. Quality work guaranteed.",
+                "Experienced professional. Same-day service."
+        };
+
+        Random rnd = new Random(42); // deterministic for dev
+        for (int i = 0; i < names.length; i++) {
+            ServiceCategory cat = cats.get(i % cats.size());
+            HomeService hs = new HomeService();
+            hs.setCategory(cat);
+            hs.setName(names[i]);
+            hs.setDescription(cat.getName() + " service provider in " + areas[i % areas.length] + ".");
+            hs.setServicesOffered(offers[i % offers.length]);
+            hs.setServiceCharge(BigDecimal.valueOf(300 + rnd.nextInt(12) * 50));
+            hs.setPhoneNumber(phones[i]);
+            hs.setWhatsappNumber(phones[i]);
+            hs.setAddress(areas[i % areas.length] + ", Kathmandu Valley");
+            hs.setCity(areas[i % areas.length]);
+            hs.setLatitude(coords[i % coords.length][0]);
+            hs.setLongitude(coords[i % coords.length][1]);
+            hs.setLocation(spatialUtils.createPoint(hs.getLatitude(), hs.getLongitude()));
+            hs.setPhotoUrl(null); // admin can add later
+            hs.setActive(true);
+            homeServiceRepository.save(hs);
+        }
+        log.info("Seeded {} home service providers", names.length);
+    }
+}

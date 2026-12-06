@@ -1,0 +1,28 @@
+package com.anush.hamrospace.homeservice.service;
+
+import java.util.UUID;
+
+import com.anush.hamrospace.common.dto.response.PageResponse;
+import com.anush.hamrospace.common.pagination.PaginationRequest;
+import com.anush.hamrospace.homeservice.dto.request.HomeServiceRequest;
+import com.anush.hamrospace.homeservice.dto.response.HomeServiceResponse;
+
+public interface HomeServiceService {
+    PageResponse<HomeServiceResponse> searchPublic(UUID categoryId, String city, String q,
+            Double lat, Double lng, Double radiusKm, PaginationRequest pagination);
+
+    PageResponse<HomeServiceResponse> searchAdmin(UUID categoryId, Boolean active, String status, String q,
+            PaginationRequest pagination);
+
+    HomeServiceResponse getPublicById(UUID id, Double lat, Double lng);
+
+    HomeServiceResponse create(HomeServiceRequest request);
+
+    HomeServiceResponse update(UUID id, HomeServiceRequest request);
+
+    void delete(UUID id);
+
+    HomeServiceResponse submit(HomeServiceRequest request);
+    PageResponse<HomeServiceResponse> myServices(PaginationRequest pagination);
+    HomeServiceResponse updateApprovalStatus(UUID id, String status);
+}

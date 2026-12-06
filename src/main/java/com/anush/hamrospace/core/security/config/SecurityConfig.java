@@ -59,6 +59,15 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET,
                                 "/v1/notifications/public", "/v1/notifications/public/",
                                 "/api/v1/notifications/public", "/api/v1/notifications/public/").permitAll()
+                        // Public home services (categories + providers) - no auth.
+                        .requestMatchers(HttpMethod.GET,
+                                "/v1/home-services", "/v1/home-services/",
+                                "/v1/home-services/categories", "/v1/home-services/categories/",
+                                "/api/v1/home-services", "/api/v1/home-services/",
+                                "/api/v1/home-services/categories", "/api/v1/home-services/categories/").permitAll()
+                        .requestMatchers(new RegexRequestMatcher(
+                                "^(?:/api)?/v1/home-services/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?:\\?.*)?$",
+                                "GET")).permitAll()
                         .requestMatchers(ApiPath.VERSION + ApiPath.ADMIN + "/**").hasRole("ADMIN")
                         .requestMatchers(ApiPath.VERSION + "/uploads/**").permitAll()
                         .anyRequest().authenticated())

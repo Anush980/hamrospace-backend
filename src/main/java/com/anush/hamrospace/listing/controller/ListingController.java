@@ -75,7 +75,6 @@ public class ListingController {
         return ApiResponse.ok("Listing deleted successfully");
     }
 
-    // @GetMapping({ "", "/" })
     @GetMapping()
     @Operation(summary = "Search public listings")
     public ApiResponse<PageResponse<ListingSummaryResponse>> searchListings(

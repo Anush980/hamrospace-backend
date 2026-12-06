@@ -33,6 +33,7 @@ build/
 .vscode/
 
 .env
+.env.payment
 src/main/resources/application-dev.yml
 firebase-service-account.json
 
