@@ -135,6 +135,45 @@ public class KhaltiPaymentGatewayClient implements PaymentGatewayClient {
         }
     }
 
+    @Override
+    public com.anush.hamrospace.payment.gateway.PaymentRefundResult refund(com.anush.hamrospace.payment.gateway.PaymentRefundCommand command) {
+        ensureEnabled();
+        if (properties.getRefundUrl() == null || properties.getRefundUrl().isBlank()) {
+            throw new ConflictException("Khalti refund is not configured (missing refund-url)");
+        }
+        String txnId = command.gatewayReference() != null && !command.gatewayReference().isBlank()
+                ? command.gatewayReference()
+                : command.gatewayTransactionId();
+        if (txnId == null || txnId.isBlank()) {
+            throw new BadRequestException("Khalti transaction id is required for refund");
+        }
+        long amountPaisa = toPaisa(command.amount());
+        try {
+            com.anush.hamrospace.payment.gateway.khalti.dto.KhaltiRefundResponse response = restClient.post()
+                    .uri(properties.getRefundUrl())
+                    .header("Authorization", "Key " + properties.getSecretKey())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(new com.anush.hamrospace.payment.gateway.khalti.dto.KhaltiRefundRequest(txnId, amountPaisa))
+                    .retrieve()
+                    .body(com.anush.hamrospace.payment.gateway.khalti.dto.KhaltiRefundResponse.class);
+
+            if (response == null) {
+                return new com.anush.hamrospace.payment.gateway.PaymentRefundResult(false, "UNKNOWN", null, "Khalti refund returned empty response");
+            }
+            String status = response.status() == null ? "UNKNOWN" : response.status();
+            boolean ok = "Completed".equalsIgnoreCase(status) || "Refunded".equalsIgnoreCase(status) || "Success".equalsIgnoreCase(status);
+            return new com.anush.hamrospace.payment.gateway.PaymentRefundResult(ok, status, toJson(response), ok ? null : "Khalti refund status: " + status);
+        } catch (RestClientResponseException ex) {
+            log.warn("Khalti refund failed: status={} body={}", ex.getStatusCode(), ex.getResponseBodyAsString());
+            throw new ConflictException("Khalti refund failed: " + ex.getResponseBodyAsString());
+        } catch (ConflictException | BadRequestException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            log.warn("Khalti refund failed", ex);
+            throw new ConflictException("Unable to process Khalti refund");
+        }
+    }
+
     private void ensureEnabled() {
         if (!properties.isEnabled()) {
             throw new BadRequestException("Khalti payment is not enabled");

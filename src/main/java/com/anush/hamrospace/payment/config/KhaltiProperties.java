@@ -16,4 +16,5 @@ public class KhaltiProperties {
     private String lookupUrl;
     private String returnUrl;
     private String websiteUrl;
+    private String refundUrl;
 }

@@ -96,6 +96,8 @@ class BookingServiceImplTest {
     private ReviewRepository reviewRepository;
     @Mock
     private ApplicationEventPublisher eventPublisher;
+    @Mock
+    private com.anush.hamrospace.payment.service.PaymentService paymentService;
 
     private BookingServiceImpl service;
 
@@ -116,7 +118,7 @@ class BookingServiceImplTest {
         BookingFeeCalculator feeCalculator = new BookingFeeCalculator(bookingProperties);
         service = new BookingServiceImpl(
                 userRepository, bookingRepository, bookingMapper, listingRepository, bookingProperties,
-                feeCalculator, reviewRepository, eventPublisher);
+                feeCalculator, reviewRepository, eventPublisher, paymentService);
     }
 
     @AfterEach
@@ -306,8 +308,8 @@ class BookingServiceImplTest {
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
         assertThat(booking.getCancellationReason()).isEqualTo("Plans changed");
         assertThat(booking.getCancelledAt()).isNotNull();
-        assertThat(booking.getRefundAmount()).isEqualByComparingTo("40.00");
-        assertThat(booking.getBookingFeeStatus()).isEqualTo(BookingFeeStatus.REFUNDED);
+        assertThat(booking.getRefundAmount()).isEqualByComparingTo("50.00");
+        assertThat(booking.getBookingFeeStatus()).isEqualTo(BookingFeeStatus.REFUND_PENDING);
     }
 
     @Test
@@ -476,6 +478,7 @@ class BookingServiceImplTest {
     void markNoShowAllowsPendingAndConfirmedBookings(BookingStatus status) {
         authenticate(HOST_ID);
         Booking booking = booking(status, BookingFeeStatus.PENDING);
+        booking.setMoveInDate(Instant.now().minus(2, ChronoUnit.DAYS)); // move-in date passed
         when(bookingRepository.findByIdAndListingHostIdAndDeletedAtIsNull(BOOKING_ID, HOST_ID))
                 .thenReturn(Optional.of(booking));
         saveReturnsArgument();

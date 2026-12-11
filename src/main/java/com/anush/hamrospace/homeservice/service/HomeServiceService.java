@@ -9,7 +9,7 @@ import com.anush.hamrospace.homeservice.dto.response.HomeServiceResponse;
 
 public interface HomeServiceService {
     PageResponse<HomeServiceResponse> searchPublic(UUID categoryId, String city, String q,
-            Double lat, Double lng, Double radiusKm, PaginationRequest pagination);
+            Double lat, Double lng, Double radiusKm, String sort, PaginationRequest pagination);
 
     PageResponse<HomeServiceResponse> searchAdmin(UUID categoryId, Boolean active, String status, String q,
             PaginationRequest pagination);

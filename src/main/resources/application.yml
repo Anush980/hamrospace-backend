@@ -1,3 +1,14 @@
 spring:
   application:
     name: HamroSpace
+
+app:
+  booking:
+    monthly-fee-percentage: 10
+    nightly-fee-percentage: 20
+    nightly-min-fee: 200
+    nightly-max-fee: 1000
+    # Platform fee kept by app (percentage of booking fee). Set 0 for almost-free bookings.
+    platform-fee-share: 20
+    monthly-min-rent: 1000
+    payment-window-hours: 24

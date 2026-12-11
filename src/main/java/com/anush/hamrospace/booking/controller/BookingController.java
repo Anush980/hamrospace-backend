@@ -122,6 +122,25 @@ public class BookingController {
         return ApiResponse.ok("Booking fee marked as paid successfully");
     }
 
+    @PatchMapping(ApiPath.ID + "/refund")
+    @Operation(summary = "Refund booking fee (admin only, platform fee deducted; optional additional deduction)")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ApiResponse<BookingDetailedResponse> adminRefundBooking(
+            @PathVariable("id") UUID bookingId,
+            @RequestBody(required = false) @Valid com.anush.hamrospace.booking.dto.request.BookingRefundRequest request) {
+        return ApiResponse.ok("Booking refund processed (platform fee deducted). It can take 2-3 business days to reflect.",
+                bookingService.adminRefundBooking(bookingId, request));
+    }
+
+    @GetMapping("/admin/refunds")
+    @Operation(summary = "List refund-pending bookings (admin only)")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ApiResponse<com.anush.hamrospace.common.dto.response.PageResponse<BookingSummaryResponse>> getRefundRequests(
+            @Valid PaginationRequest paginationRequest) {
+        return ApiResponse.ok("Refund requests fetched successfully",
+                bookingService.getRefundRequests(paginationRequest));
+    }
+
     @PostMapping(ApiPath.ID + "/payments/initiate")
     @Operation(summary = "Initiate booking fee payment")
     public ApiResponse<PaymentInitiateResponse> initiateBookingFeePayment(

@@ -36,13 +36,12 @@ public class HomeServiceSeeder implements CommandLineRunner {
     }
 
     private void seedCategories() {
+        // Dev defaults (ordered). "Carpenter" is intentionally removed from defaults.
         List<String[]> defaults = List.of(
                 new String[]{"Electrician", "electrical_services", "Wiring, repair, installation"},
-                new String[]{"Plumber", "plumbing", "Pipes, leaks, fittings"},
                 new String[]{"Mover", "local_shipping", "Home shifting and transport"},
-                new String[]{"Cleaning", "cleaning_services", "Home and office cleaning"},
-                new String[]{"Painter", "format_paint", "Interior and exterior painting"},
-                new String[]{"Carpenter", "handyman", "Furniture and wood work"}
+                new String[]{"Plumber", "plumbing", "Pipes, leaks, fittings"},
+                new String[]{"Cleaning", "cleaning_services", "Home and office cleaning"}
         );
         for (String[] d : defaults) {
             if (categoryRepository.findByNameIgnoreCaseAndDeletedAtIsNull(d[0]).isEmpty()) {
@@ -54,6 +53,14 @@ public class HomeServiceSeeder implements CommandLineRunner {
                 categoryRepository.save(c);
             }
         }
+
+        // Soft-remove old default "Carpenter" from dev so it doesn't show up.
+        categoryRepository.findByNameIgnoreCaseAndDeletedAtIsNull("Carpenter").ifPresent(c -> {
+            c.setActive(false);
+            c.softDelete();
+            categoryRepository.save(c);
+            log.info("Removed default Carpenter home-service category (dev)");
+        });
     }
 
     private void seedProviders() {

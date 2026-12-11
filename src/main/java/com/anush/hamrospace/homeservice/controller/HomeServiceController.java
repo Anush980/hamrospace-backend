@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.anush.hamrospace.common.constants.ApiPath;
 import com.anush.hamrospace.common.dto.response.ApiResponse;
 import com.anush.hamrospace.common.dto.response.PageResponse;
 import com.anush.hamrospace.common.pagination.PaginationRequest;
@@ -26,13 +27,13 @@ import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/v1/home-services")
+@RequestMapping(ApiPath.VERSION+ApiPath.HOME_SERVICES)
 public class HomeServiceController {
 
     private final HomeServiceService homeServiceService;
     private final ServiceCategoryService categoryService;
 
-    @GetMapping("/categories")
+    @GetMapping(ApiPath.CATEGORIES)
     @Operation(summary = "List active home service categories (public)")
     public ApiResponse<List<ServiceCategoryResponse>> categories() {
         return ApiResponse.ok("Service categories fetched", categoryService.getPublicCategories());
@@ -47,12 +48,13 @@ public class HomeServiceController {
             @RequestParam(required = false) Double latitude,
             @RequestParam(required = false) Double longitude,
             @RequestParam(required = false) Double radiusKm,
+            @RequestParam(required = false, defaultValue = "nearest") String sort,
             @Valid PaginationRequest paginationRequest) {
         return ApiResponse.ok("Home services fetched",
-                homeServiceService.searchPublic(categoryId, city, q, latitude, longitude, radiusKm, paginationRequest));
+                homeServiceService.searchPublic(categoryId, city, q, latitude, longitude, radiusKm, sort, paginationRequest));
     }
 
-    @GetMapping("/mine")
+    @GetMapping(ApiPath.ME)
     @Operation(summary = "List my submitted home service providers (auth)")
     public ApiResponse<PageResponse<HomeServiceResponse>> mine(@Valid PaginationRequest paginationRequest) {
         return ApiResponse.ok("My services fetched", homeServiceService.myServices(paginationRequest));
@@ -64,7 +66,7 @@ public class HomeServiceController {
         return ApiResponse.ok("Home service submitted for approval", homeServiceService.submit(request));
     }
 
-    @GetMapping("/{id:[0-9a-fA-F\\-]{36}}")
+    @GetMapping(ApiPath.ID)
     @Operation(summary = "Get home service provider detail (public)")
     public ApiResponse<HomeServiceResponse> get(@PathVariable UUID id,
             @RequestParam(required = false) Double latitude,

@@ -36,4 +36,8 @@ public interface BookingService {
     BookingDetailedResponse getBookingById(UUID bookingId);
 
     void markBookingFeePaid(UUID bookingId);
+
+    BookingDetailedResponse adminRefundBooking(UUID bookingId, com.anush.hamrospace.booking.dto.request.BookingRefundRequest request);
+
+    com.anush.hamrospace.common.dto.response.PageResponse<BookingSummaryResponse> getRefundRequests(com.anush.hamrospace.common.pagination.PaginationRequest paginationRequest);
 }

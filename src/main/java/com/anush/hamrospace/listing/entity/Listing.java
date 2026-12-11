@@ -45,6 +45,10 @@ public class Listing extends BaseEntity {
     @JoinColumn(name = "host_id", nullable = false)
     private User host;
 
+    private String contactName;
+
+    private String contactNumber;
+
     @Column(nullable = false)
     private String title;
 

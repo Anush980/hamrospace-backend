@@ -14,6 +14,7 @@ public class ApiPath {
     // Common params
     public static final String ID = "/{id}";
     public static final String ME = "/me";
+    public static final String CATEGORIES="/categories";
 
     // Auth actions
     public static final String REGISTER = "/register";
@@ -47,10 +48,13 @@ public class ApiPath {
     public static final String LISTING= "/listings";
     public static final String RECOMMENDATION = "/recommendations";
     public static final String HOME = "/home";
+    public static final String HOME_SERVICES="/home-services";
 
     public static final String REVIEW= "/reviews";
     public static final String BOOKMARK = "/bookmarks";
     public static final String NOTIFICATION = "/notifications";
 
     public static final String PAYMENT = "/payments";
+
+
 }

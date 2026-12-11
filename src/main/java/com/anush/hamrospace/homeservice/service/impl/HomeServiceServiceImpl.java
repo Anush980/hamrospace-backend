@@ -50,7 +50,7 @@ public class HomeServiceServiceImpl implements HomeServiceService {
     @Override
     @Transactional(readOnly = true)
     public PageResponse<HomeServiceResponse> searchPublic(UUID categoryId, String city, String q,
-            Double lat, Double lng, Double radiusKm, PaginationRequest pagination) {
+            Double lat, Double lng, Double radiusKm, String sort, PaginationRequest pagination) {
         Pageable pageable = toPageable(pagination);
         Point centerPoint = (lat != null && lng != null) ? spatialUtils.createPoint(lat, lng) : null;
         Double effectiveRadiusKm = (radiusKm != null && radiusKm > 0) ? radiusKm : null;
@@ -61,17 +61,26 @@ public class HomeServiceServiceImpl implements HomeServiceService {
         // Same approach as listing nearest/best-match: filter via Specification, then sort/page in Java.
         List<HomeService> matches = repo.findAll(spec);
 
-        Comparator<HomeService> comparator;
-        if (centerPoint != null) {
-            comparator = Comparator
-                    .comparing((HomeService hs) -> distanceKm(centerPoint, hs), Comparator.nullsLast(Double::compareTo))
-                    .thenComparing(HomeService::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
-                    .thenComparing(HomeService::getId);
-        } else {
-            comparator = Comparator
-                    .comparing(HomeService::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
-                    .thenComparing(HomeService::getId);
-        }
+        String sortKey = sort == null ? "nearest" : sort.trim().toLowerCase();
+        Comparator<HomeService> comparator = switch (sortKey) {
+            case "price_asc" -> Comparator
+                    .comparing(HomeService::getServiceCharge, Comparator.nullsLast(java.math.BigDecimal::compareTo))
+                    .thenComparing(HomeService::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder()));
+            case "price_desc" -> Comparator
+                    .comparing(HomeService::getServiceCharge, Comparator.nullsLast(java.math.BigDecimal::compareTo)).reversed()
+                    .thenComparing(HomeService::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder()));
+            default -> {
+                if (centerPoint != null) {
+                    yield Comparator
+                            .comparing((HomeService hs) -> distanceKm(centerPoint, hs), Comparator.nullsLast(Double::compareTo))
+                            .thenComparing(HomeService::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                            .thenComparing(HomeService::getId);
+                }
+                yield Comparator
+                        .comparing(HomeService::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(HomeService::getId);
+            }
+        };
         matches.sort(comparator);
 
         int from = (int) Math.min(pageable.getOffset(), matches.size());

@@ -64,7 +64,10 @@ public class BookingServiceImpl implements BookingService {
             BookingStatus.ACCEPTED, BookingStatus.PAID, BookingStatus.CHECKED_IN);
 
     private static final List<BookingStatus> HOST_REQUEST_STATUSES = List.of(
-            BookingStatus.REQUESTED, BookingStatus.ACCEPTED);
+            BookingStatus.REQUESTED, BookingStatus.PENDING, BookingStatus.ACCEPTED,
+            BookingStatus.PAID, BookingStatus.CONFIRMED, BookingStatus.CHECKED_IN,
+            BookingStatus.COMPLETED, BookingStatus.REJECTED, BookingStatus.EXPIRED,
+            BookingStatus.CANCELLED, BookingStatus.NO_SHOW);
 
     private static final List<BookingStatus> CANCELLABLE_STATUSES = List.of(
             BookingStatus.REQUESTED, BookingStatus.PENDING, BookingStatus.ACCEPTED,
@@ -81,6 +84,7 @@ public class BookingServiceImpl implements BookingService {
     private final BookingFeeCalculator feeCalculator;
     private final ReviewRepository reviewRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final com.anush.hamrospace.payment.service.PaymentService paymentService;
 
     @Override
     public BookingDetailedResponse createBooking(BookingCreateRequest request) {
@@ -117,14 +121,14 @@ public class BookingServiceImpl implements BookingService {
             throw new BadRequestException("House rules must be accepted before requesting this booking");
         }
 
-        if (pricingType == PricingType.PER_NIGHT) {
-            if (bookingRepository.existsByListingIdAndMoveInDateAndStatusIn(
-                    listing.getId(), request.moveInDate(), DIRECT_ACTIVE_STATUSES)) {
-                throw new ConflictException("Listing is already booked for the selected date");
-            }
-        } else if (bookingRepository.existsByListingIdAndStatusIn(listing.getId(), SECURED_STATUSES)) {
-            throw new ConflictException("Listing is already reserved");
-        }
+        // if (pricingType == PricingType.PER_NIGHT) {
+        //     if (bookingRepository.existsByListingIdAndMoveInDateAndStatusIn(
+        //             listing.getId(), request.moveInDate(), DIRECT_ACTIVE_STATUSES)) {
+        //         throw new ConflictException("Listing is already booked for the selected date");
+        //     }
+        // } else if (bookingRepository.existsByListingIdAndStatusIn(listing.getId(), SECURED_STATUSES)) {
+        //     throw new ConflictException("Listing is already reserved");
+        // }
 
         BookingFeeBreakdown breakdown = feeCalculator.calculate(pricingType, listing.getRent(), numberOfNights);
 
@@ -167,15 +171,9 @@ public class BookingServiceImpl implements BookingService {
         booking.setCancellationReason(request.cancellationReason());
 
         if (booking.getBookingFeeStatus() == BookingFeeStatus.PAID) {
-            if (qualifiesForEarlyRefund(booking)) {
-                booking.setRefundAmount(booking.getBookingFeeAmount()
-                        .multiply(EARLY_CANCEL_REFUND_PERCENTAGE)
-                        .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP));
-                booking.setBookingFeeStatus(BookingFeeStatus.REFUNDED);
-            } else {
-                booking.setRefundAmount(BigDecimal.ZERO);
-                booking.setBookingFeeStatus(BookingFeeStatus.FORFEITED);
-            }
+            RefundResult refund = calculateGuestCancellationRefund(booking);
+            booking.setRefundAmount(refund.refundAmount());
+            booking.setBookingFeeStatus(refund.status());
         } else {
             booking.setRefundAmount(BigDecimal.ZERO);
         }
@@ -220,11 +218,27 @@ public class BookingServiceImpl implements BookingService {
     public BookingDetailedResponse rejectBooking(UUID bookingId, BookingCancelRequest request) {
         Booking booking = findBookingForHost(bookingId, SecurityUtil.getCurrentUserId());
 
+        boolean paid = booking.getBookingFeeStatus() == BookingFeeStatus.PAID;
+        if (paid) {
+            // Host-initiated cancel after payment: full refundable amount (minus platform fee) to guest.
+            if (!CANCELLABLE_STATUSES.contains(booking.getStatus())) {
+                throw new ConflictException("Booking cannot be cancelled in its current status");
+            }
+            booking.setStatus(BookingStatus.CANCELLED);
+            booking.setCancelledAt(Instant.now());
+            booking.setCancellationReason(request.cancellationReason());
+            RefundResult refund = calculateHostFullRefund(booking);
+            booking.setRefundAmount(refund.refundAmount());
+            booking.setBookingFeeStatus(refund.status());
+            Booking savedBooking = bookingRepository.save(booking);
+            publishBookingNotification(savedBooking, NotificationType.BOOKING_CANCELLED,
+                    "Booking cancelled by host",
+                    "Your booking for " + safeListingTitle(savedBooking) + " was cancelled by the host. A refund will be processed.");
+            return bookingMapper.toDetailedResponse(savedBooking);
+        }
+
         if (booking.getStatus() != BookingStatus.REQUESTED && booking.getStatus() != BookingStatus.ACCEPTED) {
             throw new ConflictException("Only pending requests can be rejected");
-        }
-        if (booking.getBookingFeeStatus() == BookingFeeStatus.PAID) {
-            throw new ConflictException("A paid booking cannot be rejected. Cancel it instead");
         }
 
         booking.setStatus(BookingStatus.REJECTED);
@@ -275,10 +289,74 @@ public class BookingServiceImpl implements BookingService {
         if (!NO_SHOW_STATUSES.contains(booking.getStatus())) {
             throw new ConflictException("Booking cannot be marked as no-show in its current status");
         }
+        if (booking.getMoveInDate() == null) {
+            throw new ConflictException("Move-in date is required before marking no-show");
+        }
+        java.time.ZoneId zone = java.time.ZoneId.of("Asia/Kathmandu");
+        java.time.LocalDate today = java.time.LocalDate.now(zone);
+        java.time.LocalDate moveIn = booking.getMoveInDate().atZone(zone).toLocalDate();
+        if (!moveIn.isBefore(today)) {
+            throw new ConflictException("You can mark no-show only after the move-in date has passed");
+        }
 
         booking.setStatus(BookingStatus.NO_SHOW);
         Booking savedBooking = bookingRepository.save(booking);
         return bookingMapper.toDetailedResponse(savedBooking);
+    }
+
+    @Override
+    public BookingDetailedResponse adminRefundBooking(UUID bookingId, com.anush.hamrospace.booking.dto.request.BookingRefundRequest request) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found"));
+
+        if (booking.getBookingFeeStatus() == BookingFeeStatus.REFUNDED) {
+            throw new ConflictException("Booking fee is already refunded");
+        }
+        if (booking.getBookingFeeStatus() != BookingFeeStatus.PAID
+                && booking.getBookingFeeStatus() != BookingFeeStatus.REFUND_PENDING
+                && booking.getBookingFeeStatus() != BookingFeeStatus.FORFEITED) {
+            throw new ConflictException("Only paid/refund-pending/forfeited booking fees can be refunded");
+        }
+
+        BigDecimal bookingFee = nvl(booking.getBookingFeeAmount());
+        BigDecimal platformFee = nvl(booking.getPlatformFeeAmount());
+        BigDecimal refundable = bookingFee.subtract(platformFee);
+        if (refundable.compareTo(BigDecimal.ZERO) < 0) refundable = BigDecimal.ZERO;
+
+        BigDecimal additionalDeduction = (request != null && request.additionalDeduction() != null)
+                ? request.additionalDeduction() : BigDecimal.ZERO;
+        if (additionalDeduction.compareTo(BigDecimal.ZERO) < 0) additionalDeduction = BigDecimal.ZERO;
+        if (additionalDeduction.compareTo(refundable) > 0) {
+            throw new ConflictException("Additional deduction cannot be greater than refundable amount");
+        }
+
+        BigDecimal finalRefund = refundable.subtract(additionalDeduction).setScale(2, RoundingMode.HALF_UP);
+        if (finalRefund.compareTo(BigDecimal.ZERO) < 0) finalRefund = BigDecimal.ZERO;
+
+        // Attempt gateway refund first (Khalti etc.). Throws on failure so DB rolls back.
+        if (finalRefund.compareTo(BigDecimal.ZERO) > 0) {
+            paymentService.refundBookingFeePayment(bookingId, finalRefund);
+        }
+
+        booking.setRefundAmount(finalRefund);
+        booking.setBookingFeeStatus(finalRefund.compareTo(BigDecimal.ZERO) > 0 ? BookingFeeStatus.REFUNDED : BookingFeeStatus.FORFEITED);
+
+        Booking savedBooking = bookingRepository.save(booking);
+        publishBookingNotification(savedBooking, NotificationType.BOOKING_CANCELLED,
+                "Booking refund processed",
+                "A refund of Rs. " + savedBooking.getRefundAmount() + " for " + safeListingTitle(savedBooking)
+                        + " has been processed (platform fee deducted). It can take 2-3 business days to reflect.");
+        return bookingMapper.toDetailedResponse(savedBooking);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public com.anush.hamrospace.common.dto.response.PageResponse<BookingSummaryResponse> getRefundRequests(
+            com.anush.hamrospace.common.pagination.PaginationRequest paginationRequest) {
+        Pageable pageable = PaginationUtil.of(paginationRequest);
+        var page = bookingRepository.findByDeletedAtIsNullAndBookingFeeStatus(
+                BookingFeeStatus.REFUND_PENDING, pageable);
+        return com.anush.hamrospace.common.dto.response.PageResponse.from(page.map(bookingMapper::toSummaryResponse));
     }
 
     @Override
@@ -350,23 +428,63 @@ public class BookingServiceImpl implements BookingService {
     }
 
     private void expireOverdueAcceptedBookings() {
-        List<Booking> overdue = bookingRepository.findByStatusAndPaymentDueAtBefore(
+        List<Booking> overdueBookings = bookingRepository.findByStatusAndPaymentDueAtBefore(
                 BookingStatus.ACCEPTED, Instant.now());
-        for (Booking booking : overdue) {
+        for (Booking booking : overdueBookings) {
             booking.setStatus(BookingStatus.EXPIRED);
             bookingRepository.save(booking);
         }
     }
 
-    private boolean qualifiesForEarlyRefund(Booking booking) {
-        if (booking.getBookingFeePaidAt() == null || booking.getMoveInDate() == null) {
-            return false;
+    record RefundResult(BigDecimal refundAmount, BookingFeeStatus status) {}
+
+    /**
+     * Guest cancellation refund rules:
+     * - Platform fee is always kept by the app.
+     * - Same payment day (Asia/Kathmandu): refund full refundable portion (booking fee - platform fee).
+     * - After payment day: 50/50 split of refundable portion between guest and host; app keeps platform fee.
+     */
+    static RefundResult calculateGuestCancellationRefund(Booking booking) {
+        BigDecimal bookingFee = nvl(booking.getBookingFeeAmount());
+        BigDecimal platformFee = nvl(booking.getPlatformFeeAmount());
+        BigDecimal refundable = bookingFee.subtract(platformFee);
+        if (refundable.compareTo(BigDecimal.ZERO) < 0) refundable = BigDecimal.ZERO;
+
+        java.time.ZoneId zone = java.time.ZoneId.of("Asia/Kathmandu");
+        boolean samePaymentDay = false;
+        if (booking.getBookingFeePaidAt() != null) {
+            java.time.LocalDate paidDate = booking.getBookingFeePaidAt().atZone(zone).toLocalDate();
+            java.time.LocalDate today = java.time.LocalDate.now(zone);
+            samePaymentDay = paidDate.equals(today);
         }
-        Instant now = Instant.now();
-        boolean paidWithin24Hours = !booking.getBookingFeePaidAt().plus(24, ChronoUnit.HOURS).isBefore(now);
-        boolean checkInMoreThan48HoursAway = booking.getMoveInDate().isAfter(now.plus(48, ChronoUnit.HOURS));
-        return paidWithin24Hours && checkInMoreThan48HoursAway;
+
+        BigDecimal refund = samePaymentDay
+                ? refundable
+                : refundable.multiply(new BigDecimal("0.50")).setScale(2, RoundingMode.HALF_UP);
+
+        refund = refund.setScale(2, RoundingMode.HALF_UP);
+        BookingFeeStatus status = refund.compareTo(BigDecimal.ZERO) > 0 ? BookingFeeStatus.REFUND_PENDING : BookingFeeStatus.FORFEITED;
+        return new RefundResult(refund, status);
     }
+
+    /**
+     * Host-initiated cancel/refund: guest gets full refundable portion (booking fee - platform fee).
+     * Platform fee is always kept by the app.
+     */
+
+    
+    static RefundResult calculateHostFullRefund(Booking booking) {
+        BigDecimal bookingFee = nvl(booking.getBookingFeeAmount());
+        BigDecimal platformFee = nvl(booking.getPlatformFeeAmount());
+        BigDecimal refundable = bookingFee.subtract(platformFee);
+        if (refundable.compareTo(BigDecimal.ZERO) < 0) refundable = BigDecimal.ZERO;
+        refundable = refundable.setScale(2, RoundingMode.HALF_UP);
+        BookingFeeStatus status = refundable.compareTo(BigDecimal.ZERO) > 0 ? BookingFeeStatus.REFUND_PENDING : BookingFeeStatus.FORFEITED;
+        return new RefundResult(refundable, status);
+    }
+
+    // nv1 method what it does is if a some price is null then it will be set default to zero else it will just be the price
+    static BigDecimal nvl(BigDecimal v) { return v == null ? BigDecimal.ZERO : v; }
 
     private PricingType supportedPricingType(Listing listing) {
         PricingType pricingType = listing.getPricingType() == null ? PricingType.PER_MONTH : listing.getPricingType();

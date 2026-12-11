@@ -2,6 +2,7 @@ package com.anush.hamrospace.booking.repository;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -9,6 +10,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 import com.anush.hamrospace.booking.entity.Booking;
+import com.anush.hamrospace.booking.enums.BookingFeeStatus;
 import com.anush.hamrospace.booking.enums.BookingStatus;
 import com.anush.hamrospace.common.repository.AbstractRepository;
 
@@ -18,13 +20,13 @@ public interface BookingRepository extends AbstractRepository<Booking> {
 
     Optional<Booking> findByIdAndListingHostIdAndDeletedAtIsNull(UUID bookingId, UUID hostId);
 
-    boolean existsByListingIdAndMoveInDateAndStatusIn(UUID listingId, Instant moveInDate,
-            Collection<BookingStatus> statuses);
+    boolean existsByListingIdAndMoveInDateAndStatusIn(UUID listingId, Instant moveInDate,Collection<BookingStatus> statuses);
 
     boolean existsByListingIdAndStatusIn(UUID listingId, Collection<BookingStatus> statuses);
 
-    Page<Booking> findByListingHostIdAndDeletedAtIsNullAndStatusIn(
-            UUID hostId, Collection<BookingStatus> statuses, Pageable pageable);
+    Page<Booking> findByListingHostIdAndDeletedAtIsNullAndStatusIn(UUID hostId, Collection<BookingStatus> statuses, Pageable pageable);
 
-    java.util.List<Booking> findByStatusAndPaymentDueAtBefore(BookingStatus status, Instant now);
+   List<Booking> findByStatusAndPaymentDueAtBefore(BookingStatus status, Instant now);
+
+    Page<Booking> findByDeletedAtIsNullAndBookingFeeStatus(BookingFeeStatus status, Pageable pageable);
 }

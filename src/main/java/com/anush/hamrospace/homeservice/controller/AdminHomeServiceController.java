@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.anush.hamrospace.common.constants.ApiPath;
 import com.anush.hamrospace.common.dto.response.ApiResponse;
 import com.anush.hamrospace.common.dto.response.PageResponse;
 import com.anush.hamrospace.common.pagination.PaginationRequest;
@@ -30,32 +31,32 @@ import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/v1/admin/home-services")
+@RequestMapping(ApiPath.VERSION+ApiPath.ADMIN+ApiPath.HOME_SERVICES)
 public class AdminHomeServiceController {
 
     private final HomeServiceService homeServiceService;
     private final ServiceCategoryService categoryService;
 
-    @GetMapping("/categories")
+    @GetMapping(ApiPath.CATEGORIES)
     @Operation(summary = "List all service categories (admin)")
     public ApiResponse<List<ServiceCategoryResponse>> categories() {
         return ApiResponse.ok("Service categories fetched", categoryService.getAllCategoriesAdmin());
     }
 
-    @PostMapping("/categories")
+    @PostMapping(ApiPath.CATEGORIES)
     @Operation(summary = "Create service category (admin)")
     public ApiResponse<ServiceCategoryResponse> createCategory(@Valid @RequestBody ServiceCategoryRequest request) {
         return ApiResponse.ok("Service category created", categoryService.create(request));
     }
 
-    @PutMapping("/categories/{id:[0-9a-fA-F\\-]{36}}")
+    @PutMapping(ApiPath.CATEGORIES+ApiPath.ID)
     @Operation(summary = "Update service category (admin)")
     public ApiResponse<ServiceCategoryResponse> updateCategory(@PathVariable UUID id,
             @Valid @RequestBody ServiceCategoryRequest request) {
         return ApiResponse.ok("Service category updated", categoryService.update(id, request));
     }
 
-    @DeleteMapping("/categories/{id:[0-9a-fA-F\\-]{36}}")
+    @DeleteMapping(ApiPath.CATEGORIES+ApiPath.ID)
     @Operation(summary = "Delete service category (admin)")
     public ApiResponse<Void> deleteCategory(@PathVariable UUID id) {
         categoryService.delete(id);
@@ -73,7 +74,7 @@ public class AdminHomeServiceController {
         return ApiResponse.ok("Home services fetched", homeServiceService.searchAdmin(categoryId, active, status, q, paginationRequest));
     }
 
-    @PatchMapping("/{id:[0-9a-fA-F\\-]{36}}/approval")
+    @PatchMapping(ApiPath.ID+"/approval")
     @Operation(summary = "Approve/reject home service provider (admin)")
     public ApiResponse<HomeServiceResponse> approval(@PathVariable UUID id, @RequestParam String status) {
         return ApiResponse.ok("Home service approval updated", homeServiceService.updateApprovalStatus(id, status));
@@ -85,14 +86,14 @@ public class AdminHomeServiceController {
         return ApiResponse.ok("Home service created", homeServiceService.create(request));
     }
 
-    @PutMapping("/{id:[0-9a-fA-F\\-]{36}}")
+    @PutMapping(ApiPath.ID)
     @Operation(summary = "Update home service provider (admin)")
     public ApiResponse<HomeServiceResponse> update(@PathVariable UUID id,
             @Valid @RequestBody HomeServiceRequest request) {
         return ApiResponse.ok("Home service updated", homeServiceService.update(id, request));
     }
 
-    @DeleteMapping("/{id:[0-9a-fA-F\\-]{36}}")
+    @DeleteMapping(ApiPath.ID)
     @Operation(summary = "Delete home service provider (admin)")
     public ApiResponse<Void> delete(@PathVariable UUID id) {
         homeServiceService.delete(id);

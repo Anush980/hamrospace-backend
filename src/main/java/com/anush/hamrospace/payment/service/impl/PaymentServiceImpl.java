@@ -336,4 +336,34 @@ public class PaymentServiceImpl implements PaymentService {
                 payment.getVerifiedAt(),
                 message);
     }
+
+    @Override
+    public void refundBookingFeePayment(UUID bookingId, BigDecimal amount) {
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            return; // nothing to refund via gateway
+        }
+        Payment payment = paymentRepository
+                .findTopByBookingIdAndPurposeAndStatusInAndDeletedAtIsNullOrderByCreatedAtDesc(
+                        bookingId,
+                        PaymentPurpose.BOOKING_FEE,
+                        List.of(PaymentTransactionStatus.SUCCESS))
+                .orElseThrow(() -> new ConflictException("No successful booking payment found to refund via gateway"));
+
+        var gateway = gatewayRegistry.get(payment.getGateway());
+        com.anush.hamrospace.payment.gateway.PaymentRefundResult result;
+        try {
+            result = gateway.refund(new com.anush.hamrospace.payment.gateway.PaymentRefundCommand(
+                    payment.getGatewayTransactionId(),
+                    payment.getGatewayReference(),
+                    amount));
+        } catch (UnsupportedOperationException ex) {
+            throw new ConflictException("Refund via gateway is not supported for " + payment.getGateway());
+        }
+
+        if (result == null || !result.success()) {
+            String reason = result == null ? "Unknown refund failure" : result.failureReason();
+            throw new ConflictException("Gateway refund failed: " + (reason == null ? "unknown error" : reason));
+        }
+        log.info("Gateway refund succeeded for booking {} payment {} amount {}", bookingId, payment.getId(), amount);
+    }
 }

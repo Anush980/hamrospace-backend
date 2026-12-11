@@ -14,5 +14,5 @@ public interface PaymentService {
 
     PaymentVerificationResponse handleKhaltiCallback(String pidx);
 
-    // thee is no refund bro
+    void refundBookingFeePayment(UUID bookingId, java.math.BigDecimal amount);
 }

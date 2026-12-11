@@ -28,6 +28,9 @@ server:
   port: ${PORT:8080}
 
 app:
+  name: ${APP_NAME:HamroSpace}
+  frontend-url: ${APP_FRONTEND_URL}
+
   booking:
     fee-percentage: 10
     monthly-fee-percentage: 10
@@ -38,6 +41,29 @@ app:
     monthly-min-rent: 1000
     payment-window-hours: 24
 
+  recommendation:
+    minimum-reviews-for-rating: 5
+    global-average-rating: 3.8
+    recency-half-life-days: 30
+    best-match-distance-decay-km: 20
+    nearest-default-radius-km: 25
+    popularity-cap-reviews: 100
+    best-match:
+      text: 0.30
+      distance: 0.20
+      rating: 0.25
+      verified: 0.05
+      recency: 0.10
+      popularity: 0.10
+
+  notification:
+    dispatch-delay-ms: ${NOTIFICATION_DISPATCH_DELAY_MS:60000}
+
+  push:
+    enabled: ${PUSH_ENABLED:true}
+    fcm:
+      service-account-file: ${FIREBASE_SERVICE_ACCOUNT_FILE:firebase-service-account.json}
+
   payment:
     khalti:
       enabled: ${KHALTI_ENABLED:false}
@@ -45,7 +71,7 @@ app:
       initiate-url: https://khalti.com/api/v2/epayment/initiate/
       lookup-url: https://khalti.com/api/v2/epayment/lookup/
       return-url: ${KHALTI_RETURN_URL:${APP_BACKEND_URL:http://localhost:8080/api}/v1/payments/khalti/callback}
-      website-url: ${KHALTI_WEBSITE_URL}
+      website-url: ${KHALTI_WEBSITE_URL:}
 
   jwt:
     access-key: ${ACCESS_KEY}
@@ -60,13 +86,27 @@ app:
 
   email:
     from-address: ${EMAIL_FROM}
-    from-name: ${EMAIL_FROM_NAME}
-    resend-api-key: ${RESEND_API_KEY}
+    from-name: ${EMAIL_FROM_NAME:HamroSpace}
+    provider: ${EMAIL_PROVIDER:resend}
+    resend:
+      api-key: ${RESEND_API_KEY}
+
+  storage:
+    provider: ${STORAGE_PROVIDER:s3}
+    allowed-extensions: .jpg, .jpeg, .png, .webp
+    presign-expiration-duration: ${STORAGE_PRESIGN_EXPIRATION_SECONDS:300}
+    s3:
+      region: ${S3_REGION:auto}
+      endpoint: ${S3_ENDPOINT:}
+      access-key: ${S3_ACCESS_KEY:}
+      secret-key: ${S3_SECRET_KEY:}
+      bucket-name: ${S3_BUCKET_NAME:}
+      public-domain: ${S3_PUBLIC_DOMAIN:}
 
 springdoc:
   swagger-ui:
     enabled: false
-    
+
   api-docs:
     enabled: false
 
@@ -75,7 +115,3 @@ management:
     web:
       exposure:
         include: health,info,metrics
-
-      
-
-        

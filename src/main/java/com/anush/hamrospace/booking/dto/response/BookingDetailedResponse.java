@@ -18,6 +18,8 @@ public record BookingDetailedResponse(
     UUID listingId,
     String listingTitle,
     String listingAddress,
+    Double listingLatitude,
+    Double listingLongitude,
     String ownerName,
     String ownerPhone,
 
@@ -32,6 +34,7 @@ public record BookingDetailedResponse(
     UUID guestId,
     String guestName,
     String guestEmail,
+    String guestPhone,
     Integer numberOfGuests,
     Integer numberOfNights,
     Instant moveInDate,
@@ -64,17 +67,17 @@ public record BookingDetailedResponse(
             BookingStatus status, BookingFeeStatus bookingFeeStatus, PaymentMethod paymentMethod,
             BigDecimal refundAmount, String cancellationReason, Instant cancelledAt,
             Instant checkedInAt, String notes, Instant createdAt, Instant updatedAt) {
-        this(id, listingId, listingTitle, listingAddress, null, null, null, null, monthlyRent, bookingFeeAmount,
-                null, null, null, guestId, guestName, guestEmail, numberOfGuests, null, moveInDate,
+        this(id, listingId, listingTitle, listingAddress, null, null, null, null, null, null, monthlyRent, bookingFeeAmount,
+                null, null, null, guestId, guestName, guestEmail, null, numberOfGuests, null, moveInDate,
                 status, bookingFeeStatus, null, paymentMethod, false, null, null, refundAmount, cancellationReason,
                 cancelledAt, checkedInAt, notes, false, null, createdAt, updatedAt);
     }
 
     public BookingDetailedResponse withReviewInfo(boolean canReview, UUID reviewId) {
         return new BookingDetailedResponse(
-                id, listingId, listingTitle, listingAddress, ownerName, ownerPhone,
+                id, listingId, listingTitle, listingAddress, listingLatitude, listingLongitude, ownerName, ownerPhone,
                 pricingType, totalPrice, monthlyRent, bookingFeeAmount, platformFeeAmount, ownerCreditAmount,
-                amountDueAtCheckIn, guestId, guestName, guestEmail, numberOfGuests, numberOfNights, moveInDate,
+                amountDueAtCheckIn, guestId, guestName, guestEmail, guestPhone, numberOfGuests, numberOfNights, moveInDate,
                 status, bookingFeeStatus, bookingFeePaidAt, paymentMethod, houseRulesAccepted, acceptedAt,
                 paymentDueAt, refundAmount, cancellationReason, cancelledAt, checkedInAt, notes, canReview, reviewId,
                 createdAt, updatedAt);
