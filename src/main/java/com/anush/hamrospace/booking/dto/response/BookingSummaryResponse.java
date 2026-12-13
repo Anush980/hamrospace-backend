@@ -30,7 +30,10 @@ public record BookingSummaryResponse(
     PaymentMethod paymentMethod,
 
     Instant checkedInAt,
-    Instant createdAt
+    Instant createdAt,
+    BigDecimal offeredPrice,
+    BigDecimal counterPrice,
+    boolean listingNegotiable
 ) {
 
     public BookingSummaryResponse(
@@ -39,6 +42,6 @@ public record BookingSummaryResponse(
             BookingStatus status, BookingFeeStatus bookingFeeStatus, PaymentMethod paymentMethod,
             Instant checkedInAt, Instant createdAt) {
         this(id, listingId, listingTitle, listingSlug, null, null, monthlyRent, bookingFeeAmount, null,
-                moveInDate, null, status, bookingFeeStatus, null, paymentMethod, checkedInAt, createdAt);
+                moveInDate, null, status, bookingFeeStatus, null, paymentMethod, checkedInAt, createdAt, null, null, false);
     }
 }

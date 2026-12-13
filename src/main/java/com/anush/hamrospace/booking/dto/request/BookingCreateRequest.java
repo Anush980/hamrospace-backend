@@ -1,5 +1,6 @@
 package com.anush.hamrospace.booking.dto.request;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -33,15 +34,22 @@ public record BookingCreateRequest(
 
     Boolean houseRulesAccepted,
 
-    PaymentMethod paymentMethod
+    PaymentMethod paymentMethod,
+
+    BigDecimal offeredPrice
 ) {
 
     public BookingCreateRequest(UUID listingId, Instant moveInDate, Integer numberOfGuests, String notes) {
-        this(listingId, moveInDate, numberOfGuests, notes, null, null, null);
+        this(listingId, moveInDate, numberOfGuests, notes, null, null, null, null);
     }
 
     public BookingCreateRequest(UUID listingId, Instant moveInDate, Integer numberOfGuests, String notes,
             Integer numberOfNights, Boolean houseRulesAccepted) {
-        this(listingId, moveInDate, numberOfGuests, notes, numberOfNights, houseRulesAccepted, null);
+        this(listingId, moveInDate, numberOfGuests, notes, numberOfNights, houseRulesAccepted, null, null);
+    }
+
+    public BookingCreateRequest(UUID listingId, Instant moveInDate, Integer numberOfGuests, String notes,
+            Integer numberOfNights, Boolean houseRulesAccepted, PaymentMethod paymentMethod) {
+        this(listingId, moveInDate, numberOfGuests, notes, numberOfNights, houseRulesAccepted, paymentMethod, null);
     }
 }

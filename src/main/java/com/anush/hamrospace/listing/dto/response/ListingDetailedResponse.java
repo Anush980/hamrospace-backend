@@ -49,6 +49,7 @@ public record ListingDetailedResponse(
         Instant createdAt,
         Instant updatedAt,
         String rejectionReason,
-        boolean active) {
+        boolean active,
+        boolean negotiable) {
 
 }

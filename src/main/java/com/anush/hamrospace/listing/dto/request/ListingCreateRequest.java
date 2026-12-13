@@ -45,6 +45,8 @@ public record ListingCreateRequest(
 
         BookingMode bookingMode,
 
+        Boolean negotiable,
+
         @NotNull(message = "Property type is required") PropertyType propertyType,
 
         @NotNull(message = "Room type is required") RoomType roomType,

@@ -124,6 +124,7 @@ public class ListingServiceImpl implements ListingService {
         if (request.bookingMode() != null) {
             listing.setBookingMode(request.bookingMode());
         }
+        listing.setNegotiable(Boolean.TRUE.equals(request.negotiable()));
 
      applySubmissionSourceAndContact( listing, host, request.isThirdPartyListing(),request.contactInfo(),true);
         Listing saved = listingRepository.save(listing);
@@ -141,6 +142,9 @@ public class ListingServiceImpl implements ListingService {
         listingMapper.updateListing(request, existingListing);
         if (request.bookingMode() != null) {
             existingListing.setBookingMode(request.bookingMode());
+        }
+        if (request.negotiable() != null) {
+            existingListing.setNegotiable(request.negotiable());
         }
         if (request.amenityIds() != null) {
             existingListing.setAmenities(resolveAmenities(request.amenityIds()));

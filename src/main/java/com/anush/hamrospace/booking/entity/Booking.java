@@ -100,6 +100,12 @@ public class Booking extends BaseEntity {
     @Column(name = "refund_amount", precision = 12, scale = 2)
     private BigDecimal refundAmount = BigDecimal.ZERO;
 
+    @Column(name = "offered_price", precision = 12, scale = 2)
+    private BigDecimal offeredPrice;
+
+    @Column(name = "counter_price", precision = 12, scale = 2)
+    private BigDecimal counterPrice;
+
     @Column(length = 500)
     private String cancellationReason;
 

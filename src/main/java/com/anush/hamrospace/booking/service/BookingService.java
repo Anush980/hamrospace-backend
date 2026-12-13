@@ -18,6 +18,10 @@ public interface BookingService {
 
     BookingDetailedResponse acceptBooking(UUID bookingId);
 
+    BookingDetailedResponse counterOffer(UUID bookingId, java.math.BigDecimal counterPrice);
+
+    BookingDetailedResponse acceptCounterOffer(UUID bookingId);
+
     BookingDetailedResponse rejectBooking(UUID bookingId, BookingCancelRequest request);
 
     BookingDetailedResponse confirmBooking(UUID bookingId);

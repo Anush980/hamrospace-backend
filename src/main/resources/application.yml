@@ -1,8 +1,8 @@
 spring:
   application:
     name: HamroSpace
-  profiles:
-    active: prod
+  # profiles:
+  #   active: prod
 
 app:
   booking:

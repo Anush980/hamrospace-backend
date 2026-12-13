@@ -44,6 +44,8 @@ public record ListingUpdateRequest(
 
         BookingMode bookingMode,
 
+        Boolean negotiable,
+
         Boolean available,
 
         @Min(value = 1, message = "Max guests must be at least 1") Integer maxGuests,

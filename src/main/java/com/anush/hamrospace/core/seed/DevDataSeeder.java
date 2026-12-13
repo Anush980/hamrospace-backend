@@ -58,7 +58,8 @@ public class DevDataSeeder implements CommandLineRunner {
     @Transactional
     public void run(String... args) {
         if (userRepository.existsByEmail(SEED_MARKER_EMAIL)) {
-            log.info("Dev seed data already present, skipping.");
+            log.info("Dev seed data already present, skipping base seed.");
+            seedKtmData();
             return;
         }
 
@@ -74,9 +75,95 @@ public class DevDataSeeder implements CommandLineRunner {
 
         seedListingsForHost(hostOne, hostOneTemplates(), amenities, 0);
         seedListingsForHost(hostTwo, hostTwoTemplates(), amenities, 100);
+        seedKtmData();
 
         log.info("Dev seed complete: admin={}, users=2, listings={}, amenities={}",
                 admin.getEmail(), listingRepository.count(), amenityRepository.count());
+    }
+
+    private void seedKtmData() {
+        final String ktmHostEmail = "ktm-host@hamrospace.dev";
+        if (userRepository.existsByEmail(ktmHostEmail)) {
+            return;
+        }
+        List<Amenity> amenities = amenityRepository.findAll();
+        if (amenities.isEmpty()) {
+            amenities = seedAmenities();
+        }
+        User ktmHost = seedUser("Prakash Shrestha", ktmHostEmail, "+977-9841000101",
+                "Verified host offering rooms and flats across Kathmandu Valley.", AddressType.HOME,
+                "New Baneshwor, Kathmandu-10");
+
+        record KtmSeed(String title, String area, String address, double lat, double lng,
+                long rent, long deposit, PropertyType prop, RoomType room,
+                BookingMode mode, boolean negotiable, String img) {}
+
+        List<KtmSeed> items = List.of(
+                new KtmSeed("Sunny Single Room in New Baneshwor", "New Baneshwor, Kathmandu",
+                        "Sangam Chowk, New Baneshwor, Kathmandu", 27.6947, 85.3390,
+                        11500, 11500, PropertyType.ROOM, RoomType.PRIVATE_ROOM, BookingMode.DIRECT, true,
+                        "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=1000&q=80"),
+                new KtmSeed("Modern 1BHK Flat near Jhamsikhel", "Jhamsikhel, Lalitpur",
+                        "Jhamsikhel Road, Lalitpur-03", 27.6788, 85.3082,
+                        24000, 24000, PropertyType.FLAT, RoomType.ENTIRE_PLACE, BookingMode.REQUEST, true,
+                        "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=1000&q=80"),
+                new KtmSeed("Cozy Private Room in Koteshwor", "Koteshwor, Kathmandu",
+                        "Koteshwor Chowk, Kathmandu-32", 27.6792, 85.3497,
+                        14500, 14500, PropertyType.ROOM, RoomType.PRIVATE_ROOM, BookingMode.DIRECT, false,
+                        "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=1000&q=80"),
+                new KtmSeed("Shared Student Room in Chabahil", "Chabahil, Kathmandu",
+                        "Mitrapark, Chabahil, Kathmandu-07", 27.7172, 85.3467,
+                        8500, 5000, PropertyType.ROOM, RoomType.SHARED_ROOM, BookingMode.REQUEST, true,
+                        "https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=1000&q=80"),
+                new KtmSeed("Spacious 2BHK Apartment in Maharajgunj", "Maharajgunj, Kathmandu",
+                        "Teaching Hospital Road, Maharajgunj, Kathmandu", 27.7361, 85.3300,
+                        32000, 32000, PropertyType.APARTMENT, RoomType.ENTIRE_PLACE, BookingMode.REQUEST, true,
+                        "https://images.unsplash.com/photo-1493809842364-78817add7ffb?auto=format&fit=crop&w=1000&q=80"),
+                new KtmSeed("Quiet Private Room in Patan", "Patan, Lalitpur",
+                        "Mangal Bazar, Patan, Lalitpur", 27.6727, 85.3253,
+                        10500, 10500, PropertyType.ROOM, RoomType.PRIVATE_ROOM, BookingMode.DIRECT, false,
+                        "https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=1000&q=80")
+        );
+
+        int idx = 200;
+        for (KtmSeed k : items) {
+            Listing listing = new Listing();
+            listing.setHost(ktmHost);
+            listing.setTitle(k.title());
+            listing.setSlug(slugify(k.title()) + "-" + idx);
+            listing.setDescription(k.title() + " with 24/7 water supply, high-speed Wi-Fi, and easy access to public transport.");
+            listing.setTagline("Verified Kathmandu Valley stay");
+            listing.setHouseRules(new ArrayList<>(List.of("No loud music after 10 PM", "Keep common areas clean")));
+            listing.setRent(BigDecimal.valueOf(k.rent()));
+            listing.setDeposit(BigDecimal.valueOf(k.deposit()));
+            listing.setAddress(k.address());
+            listing.setArea(k.area());
+            listing.setCoordinates(spatialUtils.createPoint(k.lat(), k.lng()));
+            listing.setStatus(ListingStatus.ACTIVE);
+            listing.setPricingType(PricingType.PER_MONTH);
+            listing.setBookingMode(k.mode());
+            listing.setNegotiable(k.negotiable());
+            listing.setSubmissionSource(SubmissionSource.HOST_DIRECT);
+            listing.setName("Prakash Shrestha");
+            listing.setPhoneNumber("+977-9841000101");
+            listing.setWhatsappNumber("+977-9841000101");
+            listing.setVerified(true);
+            listing.setMaxGuests(2);
+            listing.setBedrooms(1);
+            listing.setBeds(1);
+            listing.setBathrooms(1.0);
+            listing.setPropertyType(k.prop());
+            listing.setRoomType(k.room());
+            listing.setAvailableFrom(Instant.now().minus(5, ChronoUnit.DAYS));
+            listing.setMinStayMonths(1);
+            listing.setAvailable(true);
+            listing.setActive(true);
+            listing.setAmenities(pickAmenities(amenities, List.of("Wi-Fi", "24/7 Water")));
+            addImage(listing, k.img(), k.title(), 0);
+            listingRepository.save(listing);
+            idx++;
+        }
+        log.info("Seeded {} Kathmandu Valley listings.", items.size());
     }
 
     private User seedAdmin() {

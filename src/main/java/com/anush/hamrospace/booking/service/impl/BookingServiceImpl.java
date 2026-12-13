@@ -158,9 +158,13 @@ public class BookingServiceImpl implements BookingService {
         booking.setAmountDueAtCheckIn(breakdown.totalPrice());
         booking.setBookingFeeStatus(BookingFeeStatus.NOT_REQUIRED);
         booking.setPaymentDueAt(null);
+        if (listing.isNegotiable() && request.offeredPrice() != null
+                && request.offeredPrice().compareTo(BigDecimal.ZERO) > 0) {
+            booking.setOfferedPrice(request.offeredPrice());
+        }
 
         if (bookingMode == BookingMode.DIRECT) {
-            // Direct booking: no host approval needed; booking is fixed immediately.
+            // Direct booking: host contact unlocked; guest calls host to confirm.
             booking.setStatus(BookingStatus.CONFIRMED);
             booking.setAcceptedAt(Instant.now());
         } else {
@@ -176,15 +180,19 @@ public class BookingServiceImpl implements BookingService {
         String listingTitle = safeListingTitle(savedBooking);
         if (bookingMode == BookingMode.DIRECT) {
             publishToHost(savedBooking, NotificationType.BOOKING_CONFIRMED,
-                    "New booking for " + listingTitle,
-                    guestName + " booked " + listingTitle + ". Cash on door (no online payment). Open booking to view guest details.");
+                    "Direct inquiry for " + listingTitle,
+                    guestName + " unlocked your contact for " + listingTitle + " and will call to confirm.");
             publishToGuest(savedBooking, NotificationType.BOOKING_CONFIRMED,
-                    "Booking confirmed",
-                    "Your booking for " + listingTitle + " is confirmed. Host contact details are unlocked.");
+                    "Call host to confirm",
+                    "Host contact details for " + listingTitle + " are unlocked. Call the host to confirm"
+                            + (listing.isNegotiable() ? " or negotiate the price." : "."));
         } else {
+            String offerNote = savedBooking.getOfferedPrice() != null
+                    ? " Offered price: Rs. " + savedBooking.getOfferedPrice().stripTrailingZeros().toPlainString() + "."
+                    : "";
             publishToHost(savedBooking, NotificationType.BOOKING_REQUESTED,
                     "New booking request",
-                    guestName + " requested to book " + listingTitle + ". Tap to review.");
+                    guestName + " requested to book " + listingTitle + "." + offerNote + " Tap to review.");
             publishToGuest(savedBooking, NotificationType.BOOKING_REQUESTED,
                     "Booking request sent",
                     "Your request for " + listingTitle + " was sent to the host.");
@@ -236,6 +244,14 @@ public class BookingServiceImpl implements BookingService {
 
         Instant now = Instant.now();
         booking.setAcceptedAt(now);
+        if (booking.getOfferedPrice() != null) {
+            booking.setMonthlyRent(booking.getOfferedPrice());
+            BookingFeeBreakdown updated = feeCalculator.calculate(
+                    booking.getPricingType() != null ? booking.getPricingType() : PricingType.PER_MONTH,
+                    booking.getOfferedPrice(),
+                    booking.getNumberOfNights() != null ? booking.getNumberOfNights() : 1);
+            booking.setTotalPrice(updated.totalPrice());
+        }
 
         // Cash-on-door / no-online-fee: confirm immediately (no Khalti payment window).
         if (booking.getPaymentMethod() == PaymentMethod.CASH
@@ -265,6 +281,62 @@ public class BookingServiceImpl implements BookingService {
         publishToGuest(savedBooking, NotificationType.BOOKING_ACCEPTED,
                 "Booking request accepted",
                 "Your booking request for " + safeListingTitle(savedBooking) + " was accepted. Please complete payment.");
+        return bookingMapper.toDetailedResponse(savedBooking);
+    }
+
+    @Override
+    public BookingDetailedResponse counterOffer(UUID bookingId, BigDecimal counterPrice) {
+        Booking booking = findBookingForHost(bookingId, SecurityUtil.getCurrentUserId());
+        if (booking.getStatus() != BookingStatus.REQUESTED) {
+            throw new ConflictException("Counter-offer is only allowed for pending requests");
+        }
+        if (counterPrice == null || counterPrice.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BadRequestException("Counter price must be greater than zero");
+        }
+        booking.setCounterPrice(counterPrice);
+        Booking savedBooking = bookingRepository.save(booking);
+        publishToGuest(savedBooking, NotificationType.BOOKING_REQUESTED,
+                "Host sent a counter-offer",
+                "Host offered Rs. " + counterPrice.stripTrailingZeros().toPlainString()
+                        + " for " + safeListingTitle(savedBooking) + ". Open the booking to accept or decline.");
+        return bookingMapper.toDetailedResponse(savedBooking);
+    }
+
+    @Override
+    public BookingDetailedResponse acceptCounterOffer(UUID bookingId) {
+        UUID guestId = SecurityUtil.getCurrentUserId();
+        Booking booking = bookingRepository.findByIdAndGuestIdAndDeletedAtIsNull(bookingId, guestId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found"));
+        if (booking.getStatus() != BookingStatus.REQUESTED) {
+            throw new ConflictException("Only requested bookings can accept a counter-offer");
+        }
+        if (booking.getCounterPrice() == null) {
+            throw new BadRequestException("No counter-offer available to accept");
+        }
+        if (bookingRepository.existsByListingIdAndStatusIn(booking.getListing().getId(), SECURED_STATUSES)) {
+            throw new ConflictException("Listing is already reserved by another booking");
+        }
+
+        booking.setMonthlyRent(booking.getCounterPrice());
+        BookingFeeBreakdown updated = feeCalculator.calculate(
+                booking.getPricingType() != null ? booking.getPricingType() : PricingType.PER_MONTH,
+                booking.getCounterPrice(),
+                booking.getNumberOfNights() != null ? booking.getNumberOfNights() : 1);
+        booking.setTotalPrice(updated.totalPrice());
+        booking.setAmountDueAtCheckIn(updated.totalPrice());
+        booking.setAcceptedAt(Instant.now());
+        booking.setStatus(BookingStatus.CONFIRMED);
+        booking.setPaymentDueAt(null);
+        booking.setBookingFeeStatus(BookingFeeStatus.NOT_REQUIRED);
+        booking.setBookingFeeAmount(BigDecimal.ZERO);
+        booking.setPlatformFeeAmount(BigDecimal.ZERO);
+        booking.setOwnerCreditAmount(BigDecimal.ZERO);
+
+        Booking savedBooking = bookingRepository.save(booking);
+        publishToHost(savedBooking, NotificationType.BOOKING_CONFIRMED,
+                "Counter-offer accepted",
+                "Guest accepted your offer of Rs. " + booking.getCounterPrice().stripTrailingZeros().toPlainString()
+                        + " for " + safeListingTitle(savedBooking) + ".");
         return bookingMapper.toDetailedResponse(savedBooking);
     }
 

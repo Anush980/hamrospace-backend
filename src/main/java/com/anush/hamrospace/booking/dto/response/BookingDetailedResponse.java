@@ -50,6 +50,9 @@ public record BookingDetailedResponse(
     Instant acceptedAt,
     Instant paymentDueAt,
     BigDecimal refundAmount,
+    BigDecimal offeredPrice,
+    BigDecimal counterPrice,
+    boolean listingNegotiable,
     String cancellationReason,
     Instant cancelledAt,
 
@@ -71,7 +74,7 @@ public record BookingDetailedResponse(
             Instant checkedInAt, String notes, Instant createdAt, Instant updatedAt) {
         this(id, listingId, listingTitle, listingAddress, null, null, null, null, null, null, null, monthlyRent, bookingFeeAmount,
                 null, null, null, guestId, guestName, guestEmail, null, null, numberOfGuests, null, moveInDate,
-                status, bookingFeeStatus, null, paymentMethod, false, null, null, refundAmount, cancellationReason,
+                status, bookingFeeStatus, null, paymentMethod, false, null, null, refundAmount, null, null, false, cancellationReason,
                 cancelledAt, checkedInAt, notes, false, null, createdAt, updatedAt);
     }
 
@@ -82,7 +85,7 @@ public record BookingDetailedResponse(
                 ownerCreditAmount, amountDueAtCheckIn, guestId, guestName, guestEmail, guestPhone, guestWhatsapp,
                 numberOfGuests, numberOfNights, moveInDate,
                 status, bookingFeeStatus, bookingFeePaidAt, paymentMethod, houseRulesAccepted, acceptedAt,
-                paymentDueAt, refundAmount, cancellationReason, cancelledAt, checkedInAt, notes, canReview, reviewId,
+                paymentDueAt, refundAmount, offeredPrice, counterPrice, listingNegotiable, cancellationReason, cancelledAt, checkedInAt, notes, canReview, reviewId,
                 createdAt, updatedAt);
     }
 }

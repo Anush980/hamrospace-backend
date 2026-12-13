@@ -113,6 +113,9 @@ public class Listing extends BaseEntity {
     @Column(name = "booking_mode", nullable = false)
     private BookingMode bookingMode = BookingMode.DIRECT;
 
+    @Column(nullable = false)
+    private boolean negotiable = false;
+
     @Column(name = "is_verified", nullable = false)
     private boolean verified = false;
 

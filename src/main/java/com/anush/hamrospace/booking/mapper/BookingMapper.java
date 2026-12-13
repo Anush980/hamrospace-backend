@@ -35,6 +35,8 @@ public interface BookingMapper {
     @Mapping(target = "checkedInAt", ignore = true)
     @Mapping(target = "cancelledAt", ignore = true)
     @Mapping(target = "refundAmount", ignore = true)
+    @Mapping(target = "offeredPrice", ignore = true)
+    @Mapping(target = "counterPrice", ignore = true)
     @Mapping(target = "cancellationReason", ignore = true)
     @Mapping(target = "listing", ignore = true)
     @Mapping(target = "guest", ignore = true)
@@ -43,6 +45,7 @@ public interface BookingMapper {
     @Mapping(target = "listingId", source = "listing.id")
     @Mapping(target = "listingTitle", source = "listing.title")
     @Mapping(target = "listingSlug", source = "listing.slug")
+    @Mapping(target = "listingNegotiable", expression = "java(booking.getListing() != null && booking.getListing().isNegotiable())")
     BookingSummaryResponse toSummaryResponse(Booking booking);
 
     @Mapping(target = "listingId", source = "listing.id")
@@ -58,6 +61,7 @@ public interface BookingMapper {
     @Mapping(target = "guestEmail", expression = "java(isContactRevealed(booking) && booking.getGuest() != null ? booking.getGuest().getEmail() : null)")
     @Mapping(target = "guestPhone", expression = "java(isContactRevealed(booking) && booking.getGuest() != null && booking.getGuest().getProfile() != null ? booking.getGuest().getProfile().getPhoneNumber() : null)")
     @Mapping(target = "guestWhatsapp", expression = "java(isContactRevealed(booking) && booking.getGuest() != null && booking.getGuest().getProfile() != null ? (booking.getGuest().getProfile().getWhatsappNumber() != null && !booking.getGuest().getProfile().getWhatsappNumber().isBlank() ? booking.getGuest().getProfile().getWhatsappNumber() : booking.getGuest().getProfile().getPhoneNumber()) : null)")
+    @Mapping(target = "listingNegotiable", expression = "java(booking.getListing() != null && booking.getListing().isNegotiable())")
     @Mapping(target = "canReview", ignore = true)
     @Mapping(target = "reviewId", ignore = true)
     BookingDetailedResponse toDetailedResponse(Booking booking);

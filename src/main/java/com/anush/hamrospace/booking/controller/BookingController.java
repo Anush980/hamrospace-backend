@@ -3,6 +3,7 @@ package com.anush.hamrospace.booking.controller;
 import com.anush.hamrospace.booking.dto.request.BookingCancelRequest;
 import com.anush.hamrospace.booking.dto.request.BookingCreateRequest;
 import com.anush.hamrospace.booking.dto.request.BookingFilterRequest;
+import com.anush.hamrospace.booking.dto.request.CounterOfferRequest;
 import com.anush.hamrospace.booking.dto.response.BookingDetailedResponse;
 import com.anush.hamrospace.booking.dto.response.BookingSummaryResponse;
 import com.anush.hamrospace.booking.service.BookingService;
@@ -79,6 +80,21 @@ public class BookingController {
     @Operation(summary = "Accept a monthly booking request (host only)")
     public ApiResponse<BookingDetailedResponse> acceptBooking(@PathVariable("id") UUID bookingId) {
         return ApiResponse.ok("Booking request accepted successfully", bookingService.acceptBooking(bookingId));
+    }
+
+    @PatchMapping(ApiPath.ID + "/counter-offer")
+    @Operation(summary = "Send a counter-offer price for a negotiable booking request (host only)")
+    public ApiResponse<BookingDetailedResponse> counterOffer(
+            @PathVariable("id") UUID bookingId,
+            @Valid @RequestBody CounterOfferRequest request) {
+        return ApiResponse.ok("Counter-offer sent successfully",
+                bookingService.counterOffer(bookingId, request.counterPrice()));
+    }
+
+    @PatchMapping(ApiPath.ID + "/accept-counter")
+    @Operation(summary = "Accept host counter-offer price (guest only)")
+    public ApiResponse<BookingDetailedResponse> acceptCounterOffer(@PathVariable("id") UUID bookingId) {
+        return ApiResponse.ok("Counter-offer accepted successfully", bookingService.acceptCounterOffer(bookingId));
     }
 
     @PatchMapping(ApiPath.ID + "/reject")
