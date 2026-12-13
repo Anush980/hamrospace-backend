@@ -24,10 +24,13 @@ import com.anush.hamrospace.homeservice.service.HomeServiceService;
 import com.anush.hamrospace.homeservice.entity.HomeServiceStatus;
 import com.anush.hamrospace.homeservice.specification.HomeServiceSpecification;
 import com.anush.hamrospace.listing.util.SpatialUtils;
+import com.anush.hamrospace.notification.enums.NotificationType;
+import com.anush.hamrospace.notification.service.NotificationService;
 import com.anush.hamrospace.recommendation.algorithm.GeoDistance;
 import com.anush.hamrospace.user.entity.User;
 import com.anush.hamrospace.user.repository.UserRepository;
 import com.anush.hamrospace.core.security.util.SecurityUtil;
+import org.springframework.security.access.AccessDeniedException;
 import org.locationtech.jts.geom.Point;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.jpa.domain.Specification;
@@ -46,6 +49,7 @@ public class HomeServiceServiceImpl implements HomeServiceService {
     private final ServiceCategoryRepository categoryRepo;
     private final SpatialUtils spatialUtils;
     private final UserRepository userRepository;
+    private final NotificationService notificationService;
 
     @Override
     @Transactional(readOnly = true)
@@ -152,6 +156,46 @@ public class HomeServiceServiceImpl implements HomeServiceService {
     }
 
     @Override
+    @Transactional
+    public HomeServiceResponse updateMine(UUID id, HomeServiceRequest request) {
+        HomeService hs = findOwnedMine(id);
+        ServiceCategory category = categoryRepo.findByIdAndDeletedAtIsNull(request.categoryId())
+                .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, ErrorCodes.RESOURCE_NOT_FOUND, "Service category not found"));
+        apply(hs, request, category);
+        if (hs.getApprovalStatus() == HomeServiceStatus.REJECTED) {
+            hs.setApprovalStatus(HomeServiceStatus.PENDING);
+            hs.setRejectionReason(null);
+        }
+        return toResponse(repo.save(hs), null, null);
+    }
+
+    @Override
+    @Transactional
+    public HomeServiceResponse toggleActiveMine(UUID id) {
+        HomeService hs = findOwnedMine(id);
+        hs.setActive(!hs.isActive());
+        return toResponse(repo.save(hs), null, null);
+    }
+
+    @Override
+    @Transactional
+    public void deleteMine(UUID id) {
+        HomeService hs = findOwnedMine(id);
+        hs.softDelete();
+        repo.save(hs);
+    }
+
+    private HomeService findOwnedMine(UUID id) {
+        UUID userId = SecurityUtil.getCurrentUserId();
+        HomeService hs = repo.findByIdAndDeletedAtIsNull(id)
+                .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, ErrorCodes.RESOURCE_NOT_FOUND, "Home service not found"));
+        if (hs.getOwner() == null || !userId.equals(hs.getOwner().getId())) {
+            throw new AccessDeniedException("You can only manage your own home services");
+        }
+        return hs;
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public PageResponse<HomeServiceResponse> myServices(PaginationRequest pagination) {
         UUID userId = SecurityUtil.getCurrentUserId();
@@ -162,15 +206,43 @@ public class HomeServiceServiceImpl implements HomeServiceService {
 
     @Override
     @Transactional
-    public HomeServiceResponse updateApprovalStatus(UUID id, String status) {
+    public HomeServiceResponse updateApprovalStatus(UUID id, String status, String reason) {
         HomeService hs = repo.findByIdAndDeletedAtIsNull(id)
                 .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, ErrorCodes.RESOURCE_NOT_FOUND, "Home service not found"));
+        HomeServiceStatus nextStatus;
         try {
-            hs.setApprovalStatus(HomeServiceStatus.valueOf(status.toUpperCase()));
+            nextStatus = HomeServiceStatus.valueOf(status.toUpperCase());
         } catch (Exception e) {
             throw new AppException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_FAILED, "Invalid approval status");
         }
-        return toResponse(repo.save(hs), null, null);
+        String trimmedReason = blankToNull(reason);
+        hs.setApprovalStatus(nextStatus);
+        if (nextStatus == HomeServiceStatus.REJECTED) {
+            hs.setRejectionReason(trimmedReason);
+        } else if (nextStatus == HomeServiceStatus.APPROVED) {
+            hs.setRejectionReason(null);
+        }
+        HomeService saved = repo.save(hs);
+        if (saved.getOwner() != null && (nextStatus == HomeServiceStatus.APPROVED || nextStatus == HomeServiceStatus.REJECTED)) {
+            String title = nextStatus == HomeServiceStatus.APPROVED
+                    ? "Service request approved"
+                    : "Service request rejected";
+            String message = nextStatus == HomeServiceStatus.APPROVED
+                    ? (trimmedReason != null
+                        ? "Your service \"" + saved.getName() + "\" was approved. Note: " + trimmedReason
+                        : "Your service \"" + saved.getName() + "\" has been approved and is now live.")
+                    : (trimmedReason != null
+                        ? "Your service \"" + saved.getName() + "\" was rejected. Reason: " + trimmedReason
+                        : "Your service \"" + saved.getName() + "\" was rejected.");
+            notificationService.notifyUser(
+                    saved.getOwner().getId(),
+                    NotificationType.ANNOUNCEMENT,
+                    title,
+                    message,
+                    "HOME_SERVICE",
+                    saved.getId());
+        }
+        return toResponse(saved, null, null);
     }
 
     @Override
@@ -239,6 +311,7 @@ public class HomeServiceServiceImpl implements HomeServiceService {
                 distanceKm,
                 hs.isActive(),
                 hs.getApprovalStatus() != null ? hs.getApprovalStatus().name() : null,
+                hs.getRejectionReason(),
                 hs.getOwner() != null ? hs.getOwner().getId() : null);
     }
 

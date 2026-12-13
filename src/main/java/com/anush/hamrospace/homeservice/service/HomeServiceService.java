@@ -23,6 +23,9 @@ public interface HomeServiceService {
     void delete(UUID id);
 
     HomeServiceResponse submit(HomeServiceRequest request);
+    HomeServiceResponse updateMine(UUID id, HomeServiceRequest request);
+    HomeServiceResponse toggleActiveMine(UUID id);
+    void deleteMine(UUID id);
     PageResponse<HomeServiceResponse> myServices(PaginationRequest pagination);
-    HomeServiceResponse updateApprovalStatus(UUID id, String status);
+    HomeServiceResponse updateApprovalStatus(UUID id, String status, String reason);
 }

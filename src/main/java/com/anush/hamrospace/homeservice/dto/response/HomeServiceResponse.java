@@ -22,5 +22,6 @@ public record HomeServiceResponse(
         Double distanceKm,
         boolean active,
         String approvalStatus,
+        String rejectionReason,
         java.util.UUID ownerId
 ) {}

@@ -289,9 +289,9 @@ class ReviewServiceImplTest {
     }
 
     @Test
-    void createReviewRejectsCheckedInButNotCompletedBooking() {
+    void createReviewRejectsConfirmedButNotCheckedInBooking() {
         when(bookingRepository.findByIdAndGuestIdAndDeletedAtIsNull(BOOKING_ID, GUEST_ID))
-                .thenReturn(Optional.of(booking(BookingStatus.CHECKED_IN, listing())));
+                .thenReturn(Optional.of(booking(BookingStatus.CONFIRMED, listing())));
 
         assertThatThrownBy(() -> service.createReview(validRequest()))
                 .isInstanceOf(ConflictException.class);

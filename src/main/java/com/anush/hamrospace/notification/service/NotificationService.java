@@ -5,9 +5,11 @@ import java.util.UUID;
 import com.anush.hamrospace.common.dto.response.PageResponse;
 import com.anush.hamrospace.common.pagination.PaginationRequest;
 import com.anush.hamrospace.notification.dto.request.PromotionalNotificationRequest;
+import com.anush.hamrospace.notification.dto.response.AdminBroadcastResponse;
 import com.anush.hamrospace.notification.dto.response.NotificationResponse;
 import com.anush.hamrospace.notification.dto.response.UnreadCountResponse;
 import com.anush.hamrospace.notification.enums.NotificationCategory;
+import com.anush.hamrospace.notification.enums.NotificationStatus;
 import com.anush.hamrospace.notification.enums.NotificationType;
 
 public interface NotificationService {
@@ -39,4 +41,9 @@ public interface NotificationService {
 
     com.anush.hamrospace.common.dto.response.PageResponse<com.anush.hamrospace.notification.dto.response.NotificationResponse> getPublicNotifications(
             com.anush.hamrospace.common.pagination.PaginationRequest paginationRequest);
+
+    PageResponse<AdminBroadcastResponse> getAdminBroadcasts(NotificationStatus status,
+            PaginationRequest paginationRequest);
+
+    void stopBroadcast(UUID broadcastId);
 }

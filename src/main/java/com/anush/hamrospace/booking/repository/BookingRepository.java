@@ -24,6 +24,8 @@ public interface BookingRepository extends AbstractRepository<Booking> {
 
     boolean existsByListingIdAndStatusIn(UUID listingId, Collection<BookingStatus> statuses);
 
+    boolean existsByListingIdAndGuestIdAndStatusInAndDeletedAtIsNull(UUID listingId, UUID guestId, Collection<BookingStatus> statuses);
+
     Page<Booking> findByListingHostIdAndDeletedAtIsNullAndStatusIn(UUID hostId, Collection<BookingStatus> statuses, Pageable pageable);
 
    List<Booking> findByStatusAndPaymentDueAtBefore(BookingStatus status, Instant now);

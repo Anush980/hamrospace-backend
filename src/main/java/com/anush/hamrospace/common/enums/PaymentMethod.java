@@ -5,5 +5,6 @@ public enum PaymentMethod {
     KHALTI,
     BANK_TRANSFER,
     STRIPE,
+    CASH,
     OTHER
 }

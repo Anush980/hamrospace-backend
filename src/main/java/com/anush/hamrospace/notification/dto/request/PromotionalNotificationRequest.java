@@ -3,6 +3,7 @@ package com.anush.hamrospace.notification.dto.request;
 import java.time.Instant;
 import java.util.UUID;
 
+import com.anush.hamrospace.notification.enums.NotificationRecurrence;
 import com.anush.hamrospace.notification.enums.NotificationType;
 
 import jakarta.validation.constraints.NotBlank;
@@ -26,8 +27,20 @@ public record PromotionalNotificationRequest(
 
         UUID recipientId,
 
-        Instant scheduledAt
+        Instant scheduledAt,
+
+        NotificationRecurrence recurrence
 ) {
+
+    public PromotionalNotificationRequest(
+            String title,
+            String message,
+            NotificationType type,
+            Audience audience,
+            UUID recipientId,
+            Instant scheduledAt) {
+        this(title, message, type, audience, recipientId, scheduledAt, null);
+    }
 
     public enum Audience {
         ALL_USERS,

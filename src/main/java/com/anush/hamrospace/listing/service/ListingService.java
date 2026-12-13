@@ -14,9 +14,6 @@ public interface ListingService {
     
     PageResponse<ListingSummaryResponse> getMyListings(ListingFilterRequest filterRequest,PaginationRequest paginationRequest);
 
-    PageResponse<ListingSummaryResponse> searchListings(ListingFilterRequest filterRequest,
-            PaginationRequest paginationRequest);
-
     PageResponse<ListingSummaryResponse> searchListingsPublic(ListingFilterRequest filterRequest,
             PaginationRequest paginationRequest);
 

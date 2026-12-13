@@ -37,7 +37,9 @@ import com.anush.hamrospace.core.exception.http.BadRequestException;
 import com.anush.hamrospace.core.exception.http.ConflictException;
 import com.anush.hamrospace.core.exception.http.ResourceNotFoundException;
 import com.anush.hamrospace.core.security.util.SecurityUtil;
+import com.anush.hamrospace.common.enums.PaymentMethod;
 import com.anush.hamrospace.listing.entity.Listing;
+import com.anush.hamrospace.listing.enums.BookingMode;
 import com.anush.hamrospace.listing.enums.ListingStatus;
 import com.anush.hamrospace.listing.enums.PricingType;
 import com.anush.hamrospace.listing.repository.ListingRepository;
@@ -73,6 +75,10 @@ public class BookingServiceImpl implements BookingService {
             BookingStatus.REQUESTED, BookingStatus.PENDING, BookingStatus.ACCEPTED,
             BookingStatus.CONFIRMED, BookingStatus.PAID);
 
+    private static final List<BookingStatus> ACTIVE_GUEST_BOOKING_STATUSES = List.of(
+            BookingStatus.REQUESTED, BookingStatus.PENDING, BookingStatus.ACCEPTED,
+            BookingStatus.PAID, BookingStatus.CONFIRMED, BookingStatus.CHECKED_IN);
+
     private static final List<BookingStatus> NO_SHOW_STATUSES = List.of(
             BookingStatus.PENDING, BookingStatus.CONFIRMED, BookingStatus.ACCEPTED, BookingStatus.PAID);
 
@@ -101,6 +107,11 @@ public class BookingServiceImpl implements BookingService {
             throw new BadRequestException("You can't book your own listing");
         }
 
+        if (bookingRepository.existsByListingIdAndGuestIdAndStatusInAndDeletedAtIsNull(
+                listing.getId(), guestId, ACTIVE_GUEST_BOOKING_STATUSES)) {
+            throw new ConflictException("You already have an active booking for this listing");
+        }
+
         PricingType pricingType = supportedPricingType(listing);
         validateListingAvailable(listing, pricingType, request.moveInDate());
 
@@ -121,14 +132,11 @@ public class BookingServiceImpl implements BookingService {
             throw new BadRequestException("House rules must be accepted before requesting this booking");
         }
 
-        // if (pricingType == PricingType.PER_NIGHT) {
-        //     if (bookingRepository.existsByListingIdAndMoveInDateAndStatusIn(
-        //             listing.getId(), request.moveInDate(), DIRECT_ACTIVE_STATUSES)) {
-        //         throw new ConflictException("Listing is already booked for the selected date");
-        //     }
-        // } else if (bookingRepository.existsByListingIdAndStatusIn(listing.getId(), SECURED_STATUSES)) {
-        //     throw new ConflictException("Listing is already reserved");
-        // }
+        BookingMode bookingMode = listing.getBookingMode() == null ? BookingMode.DIRECT : listing.getBookingMode();
+        PaymentMethod paymentMethod = request.paymentMethod() == null ? PaymentMethod.CASH : request.paymentMethod();
+        if (paymentMethod != PaymentMethod.CASH) {
+            throw new BadRequestException("Online payment is currently disabled. Please select cash on door.");
+        }
 
         BookingFeeBreakdown breakdown = feeCalculator.calculate(pricingType, listing.getRent(), numberOfNights);
 
@@ -141,18 +149,46 @@ public class BookingServiceImpl implements BookingService {
         booking.setHouseRulesAccepted(Boolean.TRUE.equals(request.houseRulesAccepted()));
         booking.setMonthlyRent(listing.getRent());
         booking.setTotalPrice(breakdown.totalPrice());
-        booking.setBookingFeeAmount(breakdown.bookingFeeAmount());
-        booking.setPlatformFeeAmount(breakdown.platformFeeAmount());
-        booking.setOwnerCreditAmount(breakdown.ownerCreditAmount());
-        booking.setAmountDueAtCheckIn(breakdown.amountDueAtCheckIn());
-        booking.setStatus(pricingType == PricingType.PER_MONTH
-                ? BookingStatus.REQUESTED
-                : BookingStatus.PENDING);
+        booking.setPaymentMethod(PaymentMethod.CASH);
+
+        // Cash-on-door: no online booking fee is collected.
+        booking.setBookingFeeAmount(BigDecimal.ZERO);
+        booking.setPlatformFeeAmount(BigDecimal.ZERO);
+        booking.setOwnerCreditAmount(BigDecimal.ZERO);
+        booking.setAmountDueAtCheckIn(breakdown.totalPrice());
+        booking.setBookingFeeStatus(BookingFeeStatus.NOT_REQUIRED);
+        booking.setPaymentDueAt(null);
+
+        if (bookingMode == BookingMode.DIRECT) {
+            // Direct booking: no host approval needed; booking is fixed immediately.
+            booking.setStatus(BookingStatus.CONFIRMED);
+            booking.setAcceptedAt(Instant.now());
+        } else {
+            // Request booking: host must approve.
+            booking.setStatus(BookingStatus.REQUESTED);
+        }
 
         Booking savedBooking = bookingRepository.save(booking);
-        publishBookingNotification(savedBooking, NotificationType.BOOKING_REQUESTED,
-                "New booking request",
-                "You have a new booking request for " + safeListingTitle(savedBooking) + ".");
+        String guestName = savedBooking.getGuest() != null && savedBooking.getGuest().getProfile() != null
+                && savedBooking.getGuest().getProfile().getFullName() != null
+                ? savedBooking.getGuest().getProfile().getFullName()
+                : "A guest";
+        String listingTitle = safeListingTitle(savedBooking);
+        if (bookingMode == BookingMode.DIRECT) {
+            publishToHost(savedBooking, NotificationType.BOOKING_CONFIRMED,
+                    "New booking for " + listingTitle,
+                    guestName + " booked " + listingTitle + ". Cash on door (no online payment). Open booking to view guest details.");
+            publishToGuest(savedBooking, NotificationType.BOOKING_CONFIRMED,
+                    "Booking confirmed",
+                    "Your booking for " + listingTitle + " is confirmed. Host contact details are unlocked.");
+        } else {
+            publishToHost(savedBooking, NotificationType.BOOKING_REQUESTED,
+                    "New booking request",
+                    guestName + " requested to book " + listingTitle + ". Tap to review.");
+            publishToGuest(savedBooking, NotificationType.BOOKING_REQUESTED,
+                    "Booking request sent",
+                    "Your request for " + listingTitle + " was sent to the host.");
+        }
         return bookingMapper.toDetailedResponse(savedBooking);
     }
 
@@ -179,7 +215,7 @@ public class BookingServiceImpl implements BookingService {
         }
 
         Booking savedBooking = bookingRepository.save(booking);
-        publishBookingNotification(savedBooking, NotificationType.BOOKING_CANCELLED,
+        publishToHost(savedBooking, NotificationType.BOOKING_CANCELLED,
                 "Booking cancelled",
                 "A booking for " + safeListingTitle(savedBooking) + " was cancelled.");
         return bookingMapper.toDetailedResponse(savedBooking);
@@ -191,10 +227,6 @@ public class BookingServiceImpl implements BookingService {
 
         Booking booking = findBookingForHost(bookingId, SecurityUtil.getCurrentUserId());
 
-        PricingType pricingType = supportedPricingType(booking.getListing());
-        if (pricingType != PricingType.PER_MONTH) {
-            throw new ConflictException("Only monthly rental requests can be accepted");
-        }
         if (booking.getStatus() != BookingStatus.REQUESTED) {
             throw new ConflictException("Only requested bookings can be accepted");
         }
@@ -203,12 +235,34 @@ public class BookingServiceImpl implements BookingService {
         }
 
         Instant now = Instant.now();
-        booking.setStatus(BookingStatus.ACCEPTED);
         booking.setAcceptedAt(now);
+
+        // Cash-on-door / no-online-fee: confirm immediately (no Khalti payment window).
+        if (booking.getPaymentMethod() == PaymentMethod.CASH
+                || booking.getBookingFeeStatus() == BookingFeeStatus.NOT_REQUIRED) {
+            booking.setStatus(BookingStatus.CONFIRMED);
+            booking.setPaymentDueAt(null);
+            booking.setBookingFeeStatus(BookingFeeStatus.NOT_REQUIRED);
+            booking.setBookingFeeAmount(BigDecimal.ZERO);
+            booking.setPlatformFeeAmount(BigDecimal.ZERO);
+            booking.setOwnerCreditAmount(BigDecimal.ZERO);
+            if (booking.getTotalPrice() != null) {
+                booking.setAmountDueAtCheckIn(booking.getTotalPrice());
+            }
+
+            Booking savedBooking = bookingRepository.save(booking);
+            publishToGuest(savedBooking, NotificationType.BOOKING_CONFIRMED,
+                    "Booking request accepted",
+                    "Your booking request for " + safeListingTitle(savedBooking) + " was accepted. Pay cash on door.");
+            return bookingMapper.toDetailedResponse(savedBooking);
+        }
+
+        // Online-payment flow (kept for future use when Khalti is enabled).
+        booking.setStatus(BookingStatus.ACCEPTED);
         booking.setPaymentDueAt(now.plus(bookingProperties.getPaymentWindowHours(), ChronoUnit.HOURS));
 
         Booking savedBooking = bookingRepository.save(booking);
-        publishBookingNotification(savedBooking, NotificationType.BOOKING_ACCEPTED,
+        publishToGuest(savedBooking, NotificationType.BOOKING_ACCEPTED,
                 "Booking request accepted",
                 "Your booking request for " + safeListingTitle(savedBooking) + " was accepted. Please complete payment.");
         return bookingMapper.toDetailedResponse(savedBooking);
@@ -231,9 +285,12 @@ public class BookingServiceImpl implements BookingService {
             booking.setRefundAmount(refund.refundAmount());
             booking.setBookingFeeStatus(refund.status());
             Booking savedBooking = bookingRepository.save(booking);
-            publishBookingNotification(savedBooking, NotificationType.BOOKING_CANCELLED,
+            String reason = savedBooking.getCancellationReason();
+            String reasonSuffix = (reason != null && !reason.isBlank()) ? " Reason: " + reason.trim() : "";
+            publishToGuest(savedBooking, NotificationType.BOOKING_CANCELLED,
                     "Booking cancelled by host",
-                    "Your booking for " + safeListingTitle(savedBooking) + " was cancelled by the host. A refund will be processed.");
+                    "Your booking for " + safeListingTitle(savedBooking)
+                            + " was cancelled by the host. A refund will be processed." + reasonSuffix);
             return bookingMapper.toDetailedResponse(savedBooking);
         }
 
@@ -246,9 +303,11 @@ public class BookingServiceImpl implements BookingService {
         booking.setCancellationReason(request.cancellationReason());
 
         Booking savedBooking = bookingRepository.save(booking);
-        publishBookingNotification(savedBooking, NotificationType.BOOKING_REJECTED,
+        String reason = savedBooking.getCancellationReason();
+        String reasonSuffix = (reason != null && !reason.isBlank()) ? " Reason: " + reason.trim() : "";
+        publishToGuest(savedBooking, NotificationType.BOOKING_REJECTED,
                 "Booking request rejected",
-                "Your booking request for " + safeListingTitle(savedBooking) + " was rejected.");
+                "Your booking request for " + safeListingTitle(savedBooking) + " was rejected." + reasonSuffix);
         return bookingMapper.toDetailedResponse(savedBooking);
     }
 
@@ -262,7 +321,7 @@ public class BookingServiceImpl implements BookingService {
 
         booking.setStatus(BookingStatus.CONFIRMED);
         Booking savedBooking = bookingRepository.save(booking);
-        publishBookingNotification(savedBooking, NotificationType.BOOKING_CONFIRMED,
+        publishToGuest(savedBooking, NotificationType.BOOKING_CONFIRMED,
                 "Booking confirmed",
                 "Your booking for " + safeListingTitle(savedBooking) + " has been confirmed.");
         return bookingMapper.toDetailedResponse(savedBooking);
@@ -279,7 +338,10 @@ public class BookingServiceImpl implements BookingService {
         booking.setStatus(BookingStatus.CHECKED_IN);
         booking.setCheckedInAt(Instant.now());
         Booking savedBooking = bookingRepository.save(booking);
-        return bookingMapper.toDetailedResponse(savedBooking);
+        publishToGuest(savedBooking, NotificationType.BOOKING_CHECKED_IN,
+                "Enjoy your stay!",
+                "You are checked in for " + safeListingTitle(savedBooking) + ". Feel free to leave a review!");
+        return withReviewInfo(bookingMapper.toDetailedResponse(savedBooking), savedBooking);
     }
 
     @Override
@@ -301,6 +363,9 @@ public class BookingServiceImpl implements BookingService {
 
         booking.setStatus(BookingStatus.NO_SHOW);
         Booking savedBooking = bookingRepository.save(booking);
+        publishToGuest(savedBooking, NotificationType.BOOKING_NO_SHOW,
+                "Marked as no-show",
+                "Your booking for " + safeListingTitle(savedBooking) + " was marked as no-show.");
         return bookingMapper.toDetailedResponse(savedBooking);
     }
 
@@ -342,7 +407,7 @@ public class BookingServiceImpl implements BookingService {
         booking.setBookingFeeStatus(finalRefund.compareTo(BigDecimal.ZERO) > 0 ? BookingFeeStatus.REFUNDED : BookingFeeStatus.FORFEITED);
 
         Booking savedBooking = bookingRepository.save(booking);
-        publishBookingNotification(savedBooking, NotificationType.BOOKING_CANCELLED,
+        publishToGuest(savedBooking, NotificationType.BOOKING_CANCELLED,
                 "Booking refund processed",
                 "A refund of Rs. " + savedBooking.getRefundAmount() + " for " + safeListingTitle(savedBooking)
                         + " has been processed (platform fee deducted). It can take 2-3 business days to reflect.");
@@ -361,14 +426,32 @@ public class BookingServiceImpl implements BookingService {
 
     @Override
     public BookingDetailedResponse completeBooking(UUID bookingId) {
-        Booking booking = findBookingForHost(bookingId, SecurityUtil.getCurrentUserId());
+        UUID currentUserId = SecurityUtil.getCurrentUserId();
+        Booking booking = bookingRepository.findByIdAndListingHostIdAndDeletedAtIsNull(bookingId, currentUserId)
+                .or(() -> bookingRepository.findById(bookingId))
+                .filter(b -> b.getDeletedAt() == null)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found"));
+        boolean hostAction = isHost(booking, currentUserId);
+        boolean guestAction = isGuest(booking, currentUserId);
+        if (!hostAction && !guestAction) {
+            throw new AccessDeniedException("Only the guest or listing host can perform check-out");
+        }
 
         if (booking.getStatus() != BookingStatus.CHECKED_IN) {
-            throw new ConflictException("Only checked-in bookings can be completed");
+            throw new ConflictException("Only checked-in bookings can be checked out");
         }
 
         booking.setStatus(BookingStatus.COMPLETED);
         Booking savedBooking = bookingRepository.save(booking);
+        if (hostAction) {
+            publishToGuest(savedBooking, NotificationType.BOOKING_COMPLETED,
+                    "Checked out",
+                    "Your stay at " + safeListingTitle(savedBooking) + " has been checked out.");
+        } else {
+            publishToHost(savedBooking, NotificationType.BOOKING_COMPLETED,
+                    "Guest checked out",
+                    "Your guest has checked out from " + safeListingTitle(savedBooking) + ".");
+        }
         return withReviewInfo(bookingMapper.toDetailedResponse(savedBooking), savedBooking);
     }
 
@@ -524,8 +607,10 @@ public class BookingServiceImpl implements BookingService {
     }
 
     private BookingDetailedResponse withReviewInfo(BookingDetailedResponse response, Booking booking) {
-        if (booking.getStatus() != BookingStatus.COMPLETED
-                || booking.getBookingFeeStatus() != BookingFeeStatus.PAID) {
+        if ((booking.getStatus() != BookingStatus.CHECKED_IN
+                && booking.getStatus() != BookingStatus.COMPLETED)
+                || (booking.getBookingFeeStatus() != BookingFeeStatus.PAID
+                        && booking.getBookingFeeStatus() != BookingFeeStatus.NOT_REQUIRED)) {
             return response;
         }
         UUID reviewId = reviewRepository.findByBookingIdAndDeletedAtIsNull(booking.getId())
@@ -545,22 +630,22 @@ public class BookingServiceImpl implements BookingService {
                 && userId.equals(booking.getListing().getHost().getId());
     }
 
-    private void publishBookingNotification(Booking booking, NotificationType type, String title, String message) {
-        UUID recipientId = resolveNotificationRecipientId(booking, type);
-        if (recipientId == null) {
+    private void publishToHost(Booking booking, NotificationType type, String title, String message) {
+        UUID hostId = booking.getListing() != null && booking.getListing().getHost() != null
+                ? booking.getListing().getHost().getId()
+                : null;
+        if (hostId == null) {
             return;
         }
-        eventPublisher.publishEvent(new BookingNotificationEvent(recipientId, type, title, message, booking.getId()));
+        eventPublisher.publishEvent(new BookingNotificationEvent(hostId, type, title, message, booking.getId()));
     }
 
-    private UUID resolveNotificationRecipientId(Booking booking, NotificationType type) {
-        return switch (type) {
-            case BOOKING_REQUESTED, BOOKING_CANCELLED ->
-                booking.getListing() != null && booking.getListing().getHost() != null
-                        ? booking.getListing().getHost().getId()
-                        : null;
-            default -> booking.getGuest() != null ? booking.getGuest().getId() : null;
-        };
+    private void publishToGuest(Booking booking, NotificationType type, String title, String message) {
+        UUID guestId = booking.getGuest() != null ? booking.getGuest().getId() : null;
+        if (guestId == null) {
+            return;
+        }
+        eventPublisher.publishEvent(new BookingNotificationEvent(guestId, type, title, message, booking.getId()));
     }
 
     private String safeListingTitle(Booking booking) {

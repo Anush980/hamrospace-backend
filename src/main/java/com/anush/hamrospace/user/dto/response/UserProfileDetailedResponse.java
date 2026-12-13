@@ -15,6 +15,7 @@ public record UserProfileDetailedResponse(
         UserRole role,
         String fullName,
         String phoneNumber,
+        String whatsappNumber,
         AddressType addressType,
         String address,
         String profileImageUrl,

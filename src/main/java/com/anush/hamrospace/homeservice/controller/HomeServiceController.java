@@ -3,9 +3,12 @@ package com.anush.hamrospace.homeservice.controller;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -18,8 +21,10 @@ import com.anush.hamrospace.common.pagination.PaginationRequest;
 import com.anush.hamrospace.homeservice.dto.request.HomeServiceRequest;
 import com.anush.hamrospace.homeservice.dto.response.HomeServiceResponse;
 import com.anush.hamrospace.homeservice.dto.response.ServiceCategoryResponse;
+import com.anush.hamrospace.homeservice.dto.response.ServiceOfferingTemplateResponse;
 import com.anush.hamrospace.homeservice.service.HomeServiceService;
 import com.anush.hamrospace.homeservice.service.ServiceCategoryService;
+import com.anush.hamrospace.homeservice.service.ServiceOfferingTemplateService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
@@ -32,11 +37,19 @@ public class HomeServiceController {
 
     private final HomeServiceService homeServiceService;
     private final ServiceCategoryService categoryService;
+    private final ServiceOfferingTemplateService templateService;
 
     @GetMapping(ApiPath.CATEGORIES)
     @Operation(summary = "List active home service categories (public)")
     public ApiResponse<List<ServiceCategoryResponse>> categories() {
         return ApiResponse.ok("Service categories fetched", categoryService.getPublicCategories());
+    }
+
+    @GetMapping("/templates")
+    @Operation(summary = "List active service offering templates (public)")
+    public ApiResponse<List<ServiceOfferingTemplateResponse>> templates(
+            @RequestParam(required = false) UUID categoryId) {
+        return ApiResponse.ok("Service templates fetched", templateService.getPublicTemplates(categoryId));
     }
 
     @GetMapping
@@ -64,6 +77,27 @@ public class HomeServiceController {
     @Operation(summary = "Submit a home service provider for approval (auth)")
     public ApiResponse<HomeServiceResponse> submit(@Valid @RequestBody HomeServiceRequest request) {
         return ApiResponse.ok("Home service submitted for approval", homeServiceService.submit(request));
+    }
+
+    @PutMapping(ApiPath.ID)
+    @Operation(summary = "Update my submitted home service (auth)")
+    public ApiResponse<HomeServiceResponse> updateMine(
+            @PathVariable UUID id,
+            @Valid @RequestBody HomeServiceRequest request) {
+        return ApiResponse.ok("Home service updated", homeServiceService.updateMine(id, request));
+    }
+
+    @PatchMapping(ApiPath.ID + "/toggle-active")
+    @Operation(summary = "Mark my submitted home service active or inactive (auth)")
+    public ApiResponse<HomeServiceResponse> toggleActiveMine(@PathVariable UUID id) {
+        return ApiResponse.ok("Home service active status updated", homeServiceService.toggleActiveMine(id));
+    }
+
+    @DeleteMapping(ApiPath.ID)
+    @Operation(summary = "Delete my submitted home service (auth)")
+    public ApiResponse<Void> deleteMine(@PathVariable UUID id) {
+        homeServiceService.deleteMine(id);
+        return ApiResponse.ok("Home service deleted", null);
     }
 
     @GetMapping(ApiPath.ID)

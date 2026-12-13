@@ -80,4 +80,35 @@ public interface NotificationRepository extends AbstractRepository<Notification>
             order by n.sentAt desc, n.createdAt desc
             """)
     List<Notification> findPublicPromotional(Pageable pageable);
+
+    @Query("""
+            select n from Notification n
+            where n.deletedAt is null
+              and n.category = com.anush.hamrospace.notification.enums.NotificationCategory.PROMOTIONAL
+              and (:status is null or n.status = :status)
+            order by n.createdAt desc
+            """)
+    List<Notification> findAdminBroadcasts(@Param("status") NotificationStatus status, Pageable pageable);
+
+    boolean existsByBroadcastIdAndDeletedAtIsNull(UUID broadcastId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update Notification n
+               set n.status = com.anush.hamrospace.notification.enums.NotificationStatus.CANCELLED,
+                   n.recurrence = com.anush.hamrospace.notification.enums.NotificationRecurrence.NONE
+             where n.broadcastId = :broadcastId
+               and n.deletedAt is null
+               and n.status = com.anush.hamrospace.notification.enums.NotificationStatus.SCHEDULED
+            """)
+    int cancelScheduledByBroadcastId(@Param("broadcastId") UUID broadcastId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update Notification n
+               set n.recurrence = com.anush.hamrospace.notification.enums.NotificationRecurrence.NONE
+             where n.broadcastId = :broadcastId
+               and n.deletedAt is null
+            """)
+    int stopRecurrenceByBroadcastId(@Param("broadcastId") UUID broadcastId);
 }

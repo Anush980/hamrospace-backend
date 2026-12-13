@@ -136,8 +136,9 @@ public class ReviewImageServiceImpl implements ReviewImageService {
         Booking booking = bookingRepository.findByIdAndGuestIdAndDeletedAtIsNull(
                 bookingId, SecurityUtil.getCurrentUserId())
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found"));
-        if (booking.getStatus() != BookingStatus.COMPLETED) {
-            throw new ConflictException("Only completed bookings can be reviewed");
+        if (booking.getStatus() != BookingStatus.CHECKED_IN
+                && booking.getStatus() != BookingStatus.COMPLETED) {
+            throw new ConflictException("Only checked-in bookings can be reviewed");
         }
         if (reviewRepository.existsByBookingId(bookingId)) {
             throw new ConflictException("A review already exists for this booking");

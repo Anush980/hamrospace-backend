@@ -99,16 +99,16 @@ class ReviewImageServiceImplTest {
     }
 
     @Test
-    void generatePresignUrlsRejectsCheckedInBooking() {
+    void generatePresignUrlsRejectsConfirmedBooking() {
         Booking booking = completedBooking();
-        booking.setStatus(BookingStatus.CHECKED_IN);
+        booking.setStatus(BookingStatus.CONFIRMED);
         when(bookingRepository.findByIdAndGuestIdAndDeletedAtIsNull(BOOKING_ID, GUEST_ID))
                 .thenReturn(Optional.of(booking));
 
         assertThatThrownBy(() -> service.generatePresignUrls(BOOKING_ID,
                 presignRequest(new ReviewImagePresignRequest.FileItem("a.jpg", "image/jpeg", 1024L))))
                 .isInstanceOf(ConflictException.class)
-                .hasMessageContaining("completed");
+                .hasMessageContaining("checked-in");
         verify(storageService, never()).presignUpload(any(), any());
     }
 

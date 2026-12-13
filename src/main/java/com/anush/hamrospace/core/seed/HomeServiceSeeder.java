@@ -11,8 +11,10 @@ import org.springframework.stereotype.Component;
 
 import com.anush.hamrospace.homeservice.entity.HomeService;
 import com.anush.hamrospace.homeservice.entity.ServiceCategory;
+import com.anush.hamrospace.homeservice.entity.ServiceOfferingTemplate;
 import com.anush.hamrospace.homeservice.repository.HomeServiceRepository;
 import com.anush.hamrospace.homeservice.repository.ServiceCategoryRepository;
+import com.anush.hamrospace.homeservice.repository.ServiceOfferingTemplateRepository;
 import com.anush.hamrospace.listing.util.SpatialUtils;
 
 import lombok.RequiredArgsConstructor;
@@ -27,12 +29,36 @@ public class HomeServiceSeeder implements CommandLineRunner {
 
     private final ServiceCategoryRepository categoryRepository;
     private final HomeServiceRepository homeServiceRepository;
+    private final ServiceOfferingTemplateRepository templateRepository;
     private final SpatialUtils spatialUtils;
 
     @Override
     public void run(String... args) {
         seedCategories();
+        seedTemplates();
         seedProviders();
+    }
+
+    private void seedTemplates() {
+        var defaults = java.util.Map.of(
+                "Electrician", List.of("House wiring", "Fan installation", "Light fitting", "Switch & socket repair", "MCB & fuse repair", "Fault finding"),
+                "Plumber", List.of("Tap repair", "Pipe leak repair", "Water tank cleaning", "Bathroom fitting", "Drain cleaning", "Geyser installation"),
+                "Mover", List.of("Home shifting", "Office relocation", "Packing & unpacking", "Loading & unloading", "Furniture dismantling"),
+                "Cleaning", List.of("Deep home cleaning", "Bathroom & kitchen cleaning", "Sofa & carpet cleaning", "Move-in / move-out cleaning", "Water tank cleaning")
+        );
+        for (var entry : defaults.entrySet()) {
+            categoryRepository.findByNameIgnoreCaseAndDeletedAtIsNull(entry.getKey()).ifPresent(cat -> {
+                for (String name : entry.getValue()) {
+                    if (templateRepository.findByCategoryIdAndNameIgnoreCaseAndDeletedAtIsNull(cat.getId(), name).isEmpty()) {
+                        ServiceOfferingTemplate tpl = new ServiceOfferingTemplate();
+                        tpl.setCategory(cat);
+                        tpl.setName(name);
+                        tpl.setActive(true);
+                        templateRepository.save(tpl);
+                    }
+                }
+            });
+        }
     }
 
     private void seedCategories() {

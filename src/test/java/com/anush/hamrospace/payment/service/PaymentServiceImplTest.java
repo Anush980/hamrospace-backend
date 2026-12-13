@@ -50,6 +50,7 @@ import com.anush.hamrospace.payment.gateway.PaymentInitiationResult;
 import com.anush.hamrospace.payment.gateway.PaymentVerificationCommand;
 import com.anush.hamrospace.payment.gateway.PaymentVerificationResult;
 import com.anush.hamrospace.payment.repository.PaymentRepository;
+import com.anush.hamrospace.payment.config.KhaltiProperties;
 import com.anush.hamrospace.payment.service.impl.PaymentServiceImpl;
 import com.anush.hamrospace.user.entity.Profile;
 import com.anush.hamrospace.user.entity.User;
@@ -73,6 +74,8 @@ class PaymentServiceImplTest {
     private ApplicationEventPublisher eventPublisher;
     @Mock
     private PaymentGatewayClient gatewayClient;
+    @Mock
+    private KhaltiProperties khaltiProperties;
 
     @InjectMocks
     private PaymentServiceImpl service;
@@ -80,6 +83,7 @@ class PaymentServiceImplTest {
     @BeforeEach
     void setUp() {
         authenticate(GUEST_ID);
+        org.mockito.Mockito.lenient().when(khaltiProperties.isEnabled()).thenReturn(true);
     }
 
     @AfterEach

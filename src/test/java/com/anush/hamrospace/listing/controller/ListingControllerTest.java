@@ -42,6 +42,7 @@ class ListingControllerTest {
     private static final UUID LISTING_ID = UUID.randomUUID();
 
     private ListingService service;
+    private final com.anush.hamrospace.listing.service.ListingReportService reportService = org.mockito.Mockito.mock(com.anush.hamrospace.listing.service.ListingReportService.class);
     private MockMvc mockMvc;
 
     @BeforeEach
@@ -49,7 +50,7 @@ class ListingControllerTest {
         service = mock(ListingService.class);
         LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
-        mockMvc = MockMvcBuilders.standaloneSetup(new ListingController(service))
+        mockMvc = MockMvcBuilders.standaloneSetup(new ListingController(service, reportService))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setValidator(validator)
                 .build();
@@ -176,24 +177,6 @@ class ListingControllerTest {
         assertThat(pageCaptor.getValue().getSortDirection()).isEqualTo("asc");
     }
 
-    @Test
-    void publicSearchRejectsPartialRadiusParams() throws Exception {
-        when(service.searchListingsPublic(any(ListingFilterRequest.class), any(PaginationRequest.class)))
-                .thenReturn(emptyPage());
-
-        // lat/lng without radius is now allowed (distance boost, no hard cutoff)
-        mockMvc.perform(get("/v1/listings")
-                .param("latitude", "27.7")
-                .param("longitude", "85.3"))
-                .andExpect(status().isOk());
-
-        mockMvc.perform(get("/v1/listings")
-                .param("radiusKm", "5"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
-
-        verify(service, never()).searchListings(any(), any());
-    }
 
     @Test
     void publicSearchRejectsInvalidRadiusParams() throws Exception {
@@ -211,7 +194,6 @@ class ListingControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 
-        verify(service, never()).searchListings(any(), any());
     }
 
     @Test

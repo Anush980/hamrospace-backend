@@ -12,3 +12,6 @@ app:
     platform-fee-share: 20
     monthly-min-rent: 1000
     payment-window-hours: 24
+
+  listing:
+    report-alert-threshold: ${LISTING_REPORT_ALERT_THRESHOLD:20}

@@ -20,6 +20,9 @@ import com.anush.hamrospace.listing.dto.request.ListingFilterRequest;
 import com.anush.hamrospace.listing.dto.request.ListingUpdateRequest;
 import com.anush.hamrospace.listing.dto.response.ListingDetailedResponse;
 import com.anush.hamrospace.listing.dto.response.ListingSummaryResponse;
+import com.anush.hamrospace.listing.dto.request.ListingReportCreateRequest;
+import com.anush.hamrospace.listing.dto.response.ListingReportResponse;
+import com.anush.hamrospace.listing.service.ListingReportService;
 import com.anush.hamrospace.listing.service.ListingService;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -32,6 +35,7 @@ import lombok.RequiredArgsConstructor;
 public class ListingController {
 
     private final ListingService listingService;
+    private final ListingReportService listingReportService;
 
     @GetMapping(ApiPath.ME)
     @Operation(summary = "Get my listings")
@@ -88,5 +92,13 @@ public class ListingController {
     @Operation(summary = "Get listing by id")
     public ApiResponse<ListingDetailedResponse> getListingById(@PathVariable("id") UUID listingId) {
         return ApiResponse.ok("Listing fetched successfully", listingService.getListingById(listingId));
+    }
+
+    @PostMapping("/{id}/report")
+    @Operation(summary = "Report a listing")
+    public ApiResponse<ListingReportResponse> reportListing(
+            @PathVariable("id") UUID id,
+            @Valid @RequestBody ListingReportCreateRequest request) {
+        return ApiResponse.ok("Listing reported successfully", listingReportService.reportListing(id, request));
     }
 }

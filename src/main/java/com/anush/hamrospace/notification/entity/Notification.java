@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import com.anush.hamrospace.common.entity.BaseEntity;
 import com.anush.hamrospace.notification.enums.NotificationCategory;
+import com.anush.hamrospace.notification.enums.NotificationRecurrence;
 import com.anush.hamrospace.notification.enums.NotificationStatus;
 import com.anush.hamrospace.notification.enums.NotificationType;
 import com.anush.hamrospace.user.entity.User;
@@ -73,4 +74,8 @@ public class Notification extends BaseEntity {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private NotificationStatus status = NotificationStatus.SENT;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "recurrence", length = 20)
+    private NotificationRecurrence recurrence = NotificationRecurrence.NONE;
 }

@@ -16,7 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.anush.hamrospace.amenity.entity.Amenity;
 import com.anush.hamrospace.amenity.repository.AmenityRepository;
+import com.anush.hamrospace.common.dto.request.ContactInfoRequest;
 import com.anush.hamrospace.common.dto.response.PageResponse;
+import com.anush.hamrospace.common.enums.SubmissionSource;
 import com.anush.hamrospace.common.pagination.PaginationRequest;
 import com.anush.hamrospace.common.pagination.PaginationUtil;
 import com.anush.hamrospace.core.exception.http.AccessDeniedException;
@@ -36,9 +38,9 @@ import com.anush.hamrospace.listing.mapper.ListingMapper;
 import com.anush.hamrospace.listing.repository.ListingRepository;
 import com.anush.hamrospace.listing.service.ListingService;
 import com.anush.hamrospace.listing.specification.ListingSpecification;
-import com.anush.hamrospace.listing.util.ListingPrivacy;
 import com.anush.hamrospace.listing.util.SpatialUtils;
 import com.anush.hamrospace.user.entity.User;
+import com.anush.hamrospace.user.enums.UserRole;
 import com.anush.hamrospace.user.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -71,20 +73,9 @@ public class ListingServiceImpl implements ListingService {
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<ListingSummaryResponse> searchListings(ListingFilterRequest filterRequest,
-            PaginationRequest paginationRequest) {
-        return searchPublicListings(filterRequest, paginationRequest);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public PageResponse<ListingSummaryResponse> searchListingsPublic(ListingFilterRequest filterRequest,
             PaginationRequest paginationRequest) {
-        return searchPublicListings(filterRequest, paginationRequest);
-    }
 
-    private PageResponse<ListingSummaryResponse> searchPublicListings(ListingFilterRequest filterRequest,
-            PaginationRequest paginationRequest) {
         Pageable pageable = PaginationUtil.of(paginationRequest);
         Specification<Listing> spec = ListingSpecification.buildSpecification(
                 null, filterRequest, centerPoint(filterRequest));
@@ -105,7 +96,6 @@ public class ListingServiceImpl implements ListingService {
         Listing listing = listingRepository.findByIdAndDeletedAtIsNull(listingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
 
-                
         return listingMapper.toDetailedResponse(listing);
     }
 
@@ -123,9 +113,6 @@ public class ListingServiceImpl implements ListingService {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         Listing listing = listingMapper.toEntity(request);
-        listing.setArea(request.area() == null || request.area().isBlank()
-                ? ListingPrivacy.areaFromAddress(request.address())
-                : request.area());
         listing.setHost(host);
         listing.setSlug(generateUniqueSlug(request.title()));
         listing.setCoordinates(spatialUtils.createPoint(request.latitude(), request.longitude()));
@@ -134,7 +121,11 @@ public class ListingServiceImpl implements ListingService {
         listing.setAvailable(true);
         listing.setAvailableFrom(Instant.now());
         listing.setStatus(ListingStatus.ACTIVE);
+        if (request.bookingMode() != null) {
+            listing.setBookingMode(request.bookingMode());
+        }
 
+     applySubmissionSourceAndContact( listing, host, request.isThirdPartyListing(),request.contactInfo(),true);
         Listing saved = listingRepository.save(listing);
         return listingMapper.toDetailedResponse(saved);
     }
@@ -148,10 +139,8 @@ public class ListingServiceImpl implements ListingService {
         Listing existingListing = findOwnedListing(listingId, "You can only update your own listing");
 
         listingMapper.updateListing(request, existingListing);
-        if (request.area() != null && !request.area().isBlank()) {
-            existingListing.setArea(request.area());
-        } else if (request.address() != null && !request.address().isBlank()) {
-            existingListing.setArea(ListingPrivacy.areaFromAddress(request.address()));
+        if (request.bookingMode() != null) {
+            existingListing.setBookingMode(request.bookingMode());
         }
         if (request.amenityIds() != null) {
             existingListing.setAmenities(resolveAmenities(request.amenityIds()));
@@ -159,6 +148,8 @@ public class ListingServiceImpl implements ListingService {
         if (request.latitude() != null && request.longitude() != null) {
             existingListing.setCoordinates(spatialUtils.createPoint(request.latitude(), request.longitude()));
         }
+
+         applySubmissionSourceAndContact( existingListing, existingListing.getHost(), request.isThirdPartyListing(), request.contactInfo(),false);
 
         Listing updated = listingRepository.save(existingListing);
         return listingMapper.toDetailedResponse(updated);
@@ -227,11 +218,60 @@ public class ListingServiceImpl implements ListingService {
         return new HashSet<>(amenities);
     }
 
+    private void applySubmissionSourceAndContact(Listing listing, User host, Boolean isThirdPartyListing, ContactInfoRequest contactInfo, boolean isCreate) {
+
+
+    if (isCreate || isThirdPartyListing != null) {
+        if (Boolean.TRUE.equals(isThirdPartyListing)) {
+            SubmissionSource source = (SecurityUtil.getCurrentUser().getRole() == UserRole.ADMIN)
+                    ? SubmissionSource.ADMIN_CREATED
+                    : SubmissionSource.SCOUT_SUBMITTED;
+            listing.setSubmissionSource(source);
+        } else {
+            listing.setSubmissionSource(SubmissionSource.HOST_DIRECT);
+        }
+    }
+
+    if (listing.getSubmissionSource() != SubmissionSource.HOST_DIRECT) {
+        if (contactInfo == null
+                || contactInfo.name() == null || contactInfo.name().isBlank()
+                || contactInfo.phoneNumber() == null || contactInfo.phoneNumber().isBlank()) {
+            throw new BadRequestException("Contact name and phone number are required for third-party listings");
+        }
+        listing.setName(contactInfo.name().trim());
+        listing.setPhoneNumber(contactInfo.phoneNumber().trim());
+        listing.setWhatsappNumber(
+                contactInfo.whatsappNumber() != null && !contactInfo.whatsappNumber().isBlank()
+                        ? contactInfo.whatsappNumber().trim()
+                        : contactInfo.phoneNumber().trim());
+    } else {
+        
+        String name = (contactInfo != null && contactInfo.name() != null && !contactInfo.name().isBlank())
+                ? contactInfo.name().trim()
+                : host.getProfile().getFullName();
+        String phone = (contactInfo != null && contactInfo.phoneNumber() != null && !contactInfo.phoneNumber().isBlank())
+                ? contactInfo.phoneNumber().trim()
+                : host.getProfile().getPhoneNumber();
+        String whatsapp = (contactInfo != null && contactInfo.whatsappNumber() != null && !contactInfo.whatsappNumber().isBlank())
+                ? contactInfo.whatsappNumber().trim()
+                : phone;
+
+        if (name == null || name.isBlank() || phone == null || phone.isBlank()) {
+            throw new BadRequestException("Host profile must have a name and phone number, or provide contact info");
+        }
+
+        listing.setName(name);
+        listing.setPhoneNumber(phone);
+        listing.setWhatsappNumber(whatsapp);
+    }
+}
+
     private String generateUniqueSlug(String title) {
-        String base = title == null ? "" : title.toLowerCase(Locale.ROOT)
-                .replaceAll("[^a-z0-9]+", "-")
-                .replaceAll("-+", "-")
-                .replaceAll("^-|-$", "");
+        String base = title == null ? ""
+                : title.toLowerCase(Locale.ROOT)
+                        .replaceAll("[^a-z0-9]+", "-")
+                        .replaceAll("-+", "-")
+                        .replaceAll("^-|-$", "");
         if (base.isBlank()) {
             base = "listing";
         }

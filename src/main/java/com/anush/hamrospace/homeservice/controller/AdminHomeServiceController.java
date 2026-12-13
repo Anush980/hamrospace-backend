@@ -20,10 +20,13 @@ import com.anush.hamrospace.common.dto.response.PageResponse;
 import com.anush.hamrospace.common.pagination.PaginationRequest;
 import com.anush.hamrospace.homeservice.dto.request.HomeServiceRequest;
 import com.anush.hamrospace.homeservice.dto.request.ServiceCategoryRequest;
+import com.anush.hamrospace.homeservice.dto.request.ServiceOfferingTemplateRequest;
 import com.anush.hamrospace.homeservice.dto.response.HomeServiceResponse;
 import com.anush.hamrospace.homeservice.dto.response.ServiceCategoryResponse;
+import com.anush.hamrospace.homeservice.dto.response.ServiceOfferingTemplateResponse;
 import com.anush.hamrospace.homeservice.service.HomeServiceService;
 import com.anush.hamrospace.homeservice.service.ServiceCategoryService;
+import com.anush.hamrospace.homeservice.service.ServiceOfferingTemplateService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
@@ -36,6 +39,7 @@ public class AdminHomeServiceController {
 
     private final HomeServiceService homeServiceService;
     private final ServiceCategoryService categoryService;
+    private final ServiceOfferingTemplateService templateService;
 
     @GetMapping(ApiPath.CATEGORIES)
     @Operation(summary = "List all service categories (admin)")
@@ -63,6 +67,35 @@ public class AdminHomeServiceController {
         return ApiResponse.ok("Service category deleted", null);
     }
 
+    @GetMapping("/templates")
+    @Operation(summary = "List service offering templates (admin)")
+    public ApiResponse<List<ServiceOfferingTemplateResponse>> templates(
+            @RequestParam(required = false) UUID categoryId) {
+        return ApiResponse.ok("Service templates fetched", templateService.getAdminTemplates(categoryId));
+    }
+
+    @PostMapping("/templates")
+    @Operation(summary = "Create service offering template (admin)")
+    public ApiResponse<ServiceOfferingTemplateResponse> createTemplate(
+            @Valid @RequestBody ServiceOfferingTemplateRequest request) {
+        return ApiResponse.ok("Service template created", templateService.create(request));
+    }
+
+    @PutMapping("/templates" + ApiPath.ID)
+    @Operation(summary = "Update service offering template (admin)")
+    public ApiResponse<ServiceOfferingTemplateResponse> updateTemplate(
+            @PathVariable UUID id,
+            @Valid @RequestBody ServiceOfferingTemplateRequest request) {
+        return ApiResponse.ok("Service template updated", templateService.update(id, request));
+    }
+
+    @DeleteMapping("/templates" + ApiPath.ID)
+    @Operation(summary = "Delete service offering template (admin)")
+    public ApiResponse<Void> deleteTemplate(@PathVariable UUID id) {
+        templateService.delete(id);
+        return ApiResponse.ok("Service template deleted", null);
+    }
+
     @GetMapping
     @Operation(summary = "List home service providers (admin)")
     public ApiResponse<PageResponse<HomeServiceResponse>> list(
@@ -76,8 +109,12 @@ public class AdminHomeServiceController {
 
     @PatchMapping(ApiPath.ID+"/approval")
     @Operation(summary = "Approve/reject home service provider (admin)")
-    public ApiResponse<HomeServiceResponse> approval(@PathVariable UUID id, @RequestParam String status) {
-        return ApiResponse.ok("Home service approval updated", homeServiceService.updateApprovalStatus(id, status));
+    public ApiResponse<HomeServiceResponse> approval(
+            @PathVariable UUID id,
+            @RequestParam String status,
+            @RequestParam(required = false) String reason) {
+        return ApiResponse.ok("Home service approval updated",
+                homeServiceService.updateApprovalStatus(id, status, reason));
     }
 
     @PostMapping

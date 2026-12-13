@@ -18,10 +18,12 @@ import com.anush.hamrospace.core.exception.http.BadRequestException;
 import com.anush.hamrospace.core.exception.http.ResourceNotFoundException;
 import com.anush.hamrospace.core.security.util.SecurityUtil;
 import com.anush.hamrospace.notification.dto.request.PromotionalNotificationRequest;
+import com.anush.hamrospace.notification.dto.response.AdminBroadcastResponse;
 import com.anush.hamrospace.notification.dto.response.NotificationResponse;
 import com.anush.hamrospace.notification.dto.response.UnreadCountResponse;
 import com.anush.hamrospace.notification.entity.Notification;
 import com.anush.hamrospace.notification.enums.NotificationCategory;
+import com.anush.hamrospace.notification.enums.NotificationRecurrence;
 import com.anush.hamrospace.notification.enums.NotificationStatus;
 import com.anush.hamrospace.notification.enums.NotificationType;
 import com.anush.hamrospace.notification.push.PushMessage;
@@ -120,6 +122,9 @@ public class NotificationServiceImpl implements NotificationService {
             throw new BadRequestException("No recipients found for this notification");
         }
 
+        NotificationRecurrence recurrence = request.recurrence() != null
+                ? request.recurrence()
+                : NotificationRecurrence.NONE;
         Instant now = Instant.now();
         boolean schedule = request.scheduledAt() != null && request.scheduledAt().isAfter(now);
         Instant scheduledAt = schedule ? request.scheduledAt() : now;
@@ -127,19 +132,16 @@ public class NotificationServiceImpl implements NotificationService {
         Instant sentAt = schedule ? null : now;
         UUID broadcastId = UUID.randomUUID();
 
-        List<Notification> notifications = recipients.stream().map(recipient -> {
-            Notification notification = new Notification();
-            notification.setRecipient(recipient);
-            notification.setCategory(NotificationCategory.PROMOTIONAL);
-            notification.setType(request.type());
-            notification.setTitle(request.title().trim());
-            notification.setMessage(request.message().trim());
-            notification.setScheduledAt(scheduledAt);
-            notification.setStatus(status);
-            notification.setSentAt(sentAt);
-            notification.setBroadcastId(broadcastId);
-            return notification;
-        }).toList();
+        List<Notification> notifications = buildBroadcastBatch(
+                recipients,
+                request.type(),
+                request.title().trim(),
+                request.message().trim(),
+                scheduledAt,
+                sentAt,
+                status,
+                schedule ? recurrence : NotificationRecurrence.NONE,
+                broadcastId);
 
         notificationRepository.saveAll(notifications);
 
@@ -148,6 +150,20 @@ public class NotificationServiceImpl implements NotificationService {
             sendPushToUsers(recipientIds, notifications.get(0));
             if (request.audience() == PromotionalNotificationRequest.Audience.ALL_USERS) {
                 sendPushToAnonymousDevices(notifications.get(0));
+            }
+            if (recurrence != NotificationRecurrence.NONE) {
+                Instant nextAt = nextOccurrence(now, recurrence);
+                List<Notification> nextBatch = buildBroadcastBatch(
+                        recipients,
+                        request.type(),
+                        request.title().trim(),
+                        request.message().trim(),
+                        nextAt,
+                        null,
+                        NotificationStatus.SCHEDULED,
+                        recurrence,
+                        UUID.randomUUID());
+                notificationRepository.saveAll(nextBatch);
             }
         }
 
@@ -221,7 +237,142 @@ public class NotificationServiceImpl implements NotificationService {
             }
         }
 
+        scheduleNextRecurringBatches(due);
+
         return due.size();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<AdminBroadcastResponse> getAdminBroadcasts(
+            NotificationStatus status,
+            PaginationRequest paginationRequest) {
+        int page = paginationRequest == null || paginationRequest.getPageNumber() == null
+                || paginationRequest.getPageNumber() < 0 ? 0 : paginationRequest.getPageNumber();
+        int size = paginationRequest == null || paginationRequest.getPageSize() == null
+                || paginationRequest.getPageSize() < 1 ? 20 : Math.min(paginationRequest.getPageSize(), MAX_PAGE_SIZE);
+
+        int fetchSize = Math.min(Math.max((page + 1) * size * 15, 100), 1000);
+        List<Notification> rows = notificationRepository.findAdminBroadcasts(status, PageRequest.of(0, fetchSize));
+
+        java.util.LinkedHashMap<String, List<Notification>> grouped = new java.util.LinkedHashMap<>();
+        for (Notification n : rows) {
+            String key = n.getBroadcastId() != null
+                    ? n.getBroadcastId().toString()
+                    : n.getId().toString();
+            grouped.computeIfAbsent(key, ignored -> new java.util.ArrayList<>()).add(n);
+        }
+
+        List<AdminBroadcastResponse> all = grouped.values().stream().map(group -> {
+            Notification head = group.get(0);
+            NotificationRecurrence rec = head.getRecurrence() != null
+                    ? head.getRecurrence()
+                    : NotificationRecurrence.NONE;
+            return new AdminBroadcastResponse(
+                    head.getBroadcastId() != null ? head.getBroadcastId() : head.getId(),
+                    head.getType(),
+                    head.getTitle(),
+                    head.getMessage(),
+                    head.getStatus(),
+                    rec,
+                    group.size(),
+                    head.getScheduledAt(),
+                    head.getSentAt(),
+                    head.getCreatedAt());
+        }).toList();
+
+        int from = Math.min(page * size, all.size());
+        int to = Math.min(from + size, all.size());
+        List<AdminBroadcastResponse> items = all.subList(from, to);
+        int totalPages = (int) Math.ceil((double) all.size() / (double) size);
+        return PageResponse.<AdminBroadcastResponse>builder()
+                .content(items)
+                .page(page)
+                .size(size)
+                .totalElements(all.size())
+                .totalPages(totalPages)
+                .hasNext(page + 1 < totalPages)
+                .hasPrevious(page > 0)
+                .build();
+    }
+
+    @Override
+    public void stopBroadcast(UUID broadcastId) {
+        if (!notificationRepository.existsByBroadcastIdAndDeletedAtIsNull(broadcastId)) {
+            throw new ResourceNotFoundException("Broadcast not found");
+        }
+        notificationRepository.cancelScheduledByBroadcastId(broadcastId);
+        notificationRepository.stopRecurrenceByBroadcastId(broadcastId);
+    }
+
+    private void scheduleNextRecurringBatches(List<Notification> due) {
+        java.util.LinkedHashMap<UUID, List<Notification>> recurringGroups = new java.util.LinkedHashMap<>();
+        for (Notification n : due) {
+            if (n.getCategory() == NotificationCategory.PROMOTIONAL
+                    && n.getBroadcastId() != null
+                    && n.getRecurrence() != null
+                    && n.getRecurrence() != NotificationRecurrence.NONE) {
+                recurringGroups.computeIfAbsent(n.getBroadcastId(), ignored -> new java.util.ArrayList<>()).add(n);
+            }
+        }
+        for (List<Notification> group : recurringGroups.values()) {
+            Notification head = group.get(0);
+            Instant base = head.getScheduledAt() != null ? head.getScheduledAt() : Instant.now();
+            Instant nextAt = nextOccurrence(base, head.getRecurrence());
+            UUID nextBroadcastId = UUID.randomUUID();
+            List<User> recipients = group.stream()
+                    .map(Notification::getRecipient)
+                    .filter(java.util.Objects::nonNull)
+                    .toList();
+            if (recipients.isEmpty()) {
+                continue;
+            }
+            List<Notification> nextBatch = buildBroadcastBatch(
+                    recipients,
+                    head.getType(),
+                    head.getTitle(),
+                    head.getMessage(),
+                    nextAt,
+                    null,
+                    NotificationStatus.SCHEDULED,
+                    head.getRecurrence(),
+                    nextBroadcastId);
+            notificationRepository.saveAll(nextBatch);
+        }
+    }
+
+    private List<Notification> buildBroadcastBatch(
+            List<User> recipients,
+            NotificationType type,
+            String title,
+            String message,
+            Instant scheduledAt,
+            Instant sentAt,
+            NotificationStatus status,
+            NotificationRecurrence recurrence,
+            UUID broadcastId) {
+        return recipients.stream().map(recipient -> {
+            Notification notification = new Notification();
+            notification.setRecipient(recipient);
+            notification.setCategory(NotificationCategory.PROMOTIONAL);
+            notification.setType(type);
+            notification.setTitle(title);
+            notification.setMessage(message);
+            notification.setScheduledAt(scheduledAt);
+            notification.setStatus(status);
+            notification.setSentAt(sentAt);
+            notification.setBroadcastId(broadcastId);
+            notification.setRecurrence(recurrence);
+            return notification;
+        }).toList();
+    }
+
+    private Instant nextOccurrence(Instant from, NotificationRecurrence recurrence) {
+        return switch (recurrence) {
+            case DAILY -> from.plus(1, java.time.temporal.ChronoUnit.DAYS);
+            case WEEKLY -> from.plus(7, java.time.temporal.ChronoUnit.DAYS);
+            case NONE -> from;
+        };
     }
 
     private void sendPushToUsers(List<UUID> recipientIds, Notification notification) {

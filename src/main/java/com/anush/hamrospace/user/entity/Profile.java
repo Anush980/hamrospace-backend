@@ -1,10 +1,7 @@
 package com.anush.hamrospace.user.entity;
-
 import com.anush.hamrospace.common.entity.BaseEntity;
-import com.anush.hamrospace.user.enums.AddressType;
 import com.anush.hamrospace.user.enums.PreferredLanguage;
 import com.anush.hamrospace.user.enums.UiTheme;
-
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -30,8 +27,7 @@ public class Profile extends BaseEntity {
 
     private String phoneNumber;
 
-    @Enumerated(EnumType.STRING)
-    private AddressType addressType;
+    private String whatsappNumber;
 
     private String address;
 

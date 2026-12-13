@@ -13,6 +13,8 @@ import org.locationtech.jts.geom.Point;
 
 import com.anush.hamrospace.amenity.entity.Amenity;
 import com.anush.hamrospace.common.entity.BaseEntity;
+import com.anush.hamrospace.common.enums.SubmissionSource;
+import com.anush.hamrospace.listing.enums.BookingMode;
 import com.anush.hamrospace.listing.enums.ListingStatus;
 import com.anush.hamrospace.listing.enums.PricingType;
 import com.anush.hamrospace.listing.enums.PropertyType;
@@ -45,10 +47,6 @@ public class Listing extends BaseEntity {
     @JoinColumn(name = "host_id", nullable = false)
     private User host;
 
-    private String contactName;
-
-    private String contactNumber;
-
     @Column(nullable = false)
     private String title;
 
@@ -57,6 +55,22 @@ public class Listing extends BaseEntity {
 
     @Column(columnDefinition = "TEXT", nullable = false)
     private String description;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private SubmissionSource submissionSource;
+
+    //if the host is the owner like the scout one 
+     @Column(nullable = false, length = 120)
+    private String name;
+
+    @Column(name = "phone_number", nullable = false, length = 30)
+    private String phoneNumber;
+
+    @Column(name = "whatsapp_number", length = 30)
+    private String whatsappNumber;
+
+    ////////////////////////////////
 
     @Column(name = "tagline", length = 150)
     private String tagline;
@@ -78,7 +92,7 @@ public class Listing extends BaseEntity {
     @Column(nullable = false)
     private String address;
 
-    @Column(name = "area")
+    @Column(length = 150)
     private String area;
 
     @Column(nullable = false, columnDefinition = "geometry(Point, 4326)")
@@ -94,6 +108,10 @@ public class Listing extends BaseEntity {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private PricingType pricingType = PricingType.PER_MONTH;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "booking_mode", nullable = false)
+    private BookingMode bookingMode = BookingMode.DIRECT;
 
     @Column(name = "is_verified", nullable = false)
     private boolean verified = false;
@@ -131,7 +149,7 @@ public class Listing extends BaseEntity {
     private boolean available = true;
 
     @Column(name = "is_active", nullable = false)
-    private boolean active= true;
+    private boolean active = true;
 
     @Column(name = "average_rating", precision = 3, scale = 2, nullable = false)
     private BigDecimal averageRating = BigDecimal.ZERO;
@@ -154,19 +172,20 @@ public class Listing extends BaseEntity {
         image.setListing(null);
     }
 
-public String getCoverImageObjectKey() {
-    if (images == null || images.isEmpty()) {
-        return null;
+    public String getCoverImageObjectKey() {
+        if (images == null || images.isEmpty()) {
+            return null;
+        }
+        return images.stream()
+                .filter(Objects::nonNull)
+                .filter(img -> img.getObjectKey() != null && !img.getObjectKey().isBlank())
+                .min(Comparator
+                        .comparingInt(img -> img.getDisplayOrder() != null ? img.getDisplayOrder() : Integer.MAX_VALUE))
+                .map(img -> img.getObjectKey())
+                .orElse(null);
     }
-    return images.stream()
-            .filter(Objects::nonNull)
-            .filter(img -> img.getObjectKey() != null && !img.getObjectKey().isBlank())
-            .min(Comparator.comparingInt(img -> img.getDisplayOrder() != null ? img.getDisplayOrder() : Integer.MAX_VALUE))
-            .map(img -> img.getObjectKey())
-            .orElse(null);
-}
 
-public Double getLatitude() {
+    public Double getLatitude() {
         return coordinates != null ? coordinates.getY() : null;
     }
 

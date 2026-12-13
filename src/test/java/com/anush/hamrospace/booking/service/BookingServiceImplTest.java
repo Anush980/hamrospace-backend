@@ -52,6 +52,7 @@ import com.anush.hamrospace.common.pagination.PaginationRequest;
 import com.anush.hamrospace.common.pagination.PaginationUtil;
 import com.anush.hamrospace.core.config.booking.BookingProperties;
 import com.anush.hamrospace.core.exception.http.AccessDeniedException;
+import com.anush.hamrospace.core.exception.http.BadRequestException;
 import com.anush.hamrospace.core.exception.http.ConflictException;
 import com.anush.hamrospace.core.exception.http.ResourceNotFoundException;
 import com.anush.hamrospace.core.security.user.UserPrincipal;
@@ -136,7 +137,6 @@ class BookingServiceImplTest {
 
         when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
         when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
-        when(bookingProperties.getMonthlyFeePercentage()).thenReturn(new BigDecimal("5"));
         when(bookingMapper.toEntity(request)).thenReturn(new Booking());
         saveReturnsArgument();
         when(bookingMapper.toDetailedResponse(any(Booking.class))).thenReturn(expected);
@@ -150,8 +150,10 @@ class BookingServiceImplTest {
         assertThat(saved.getGuest().getId()).isEqualTo(GUEST_ID);
         assertThat(saved.getListing()).isSameAs(listing);
         assertThat(saved.getMonthlyRent()).isEqualByComparingTo("1000.00");
-        assertThat(saved.getBookingFeeAmount()).isEqualByComparingTo("50.00");
-        assertThat(saved.getBookingFeeAmount().scale()).isEqualTo(2);
+        assertThat(saved.getBookingFeeAmount()).isEqualByComparingTo("0");
+        assertThat(saved.getBookingFeeStatus()).isEqualTo(BookingFeeStatus.NOT_REQUIRED);
+        assertThat(saved.getPaymentMethod()).isEqualTo(com.anush.hamrospace.common.enums.PaymentMethod.CASH);
+        assertThat(saved.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
         assertThat(saved.getNumberOfGuests()).isEqualTo(1);
     }
 
@@ -171,7 +173,8 @@ class BookingServiceImplTest {
         ArgumentCaptor<Booking> captor = ArgumentCaptor.forClass(Booking.class);
         verify(bookingRepository).save(captor.capture());
         assertThat(captor.getValue().getNumberOfGuests()).isEqualTo(3);
-        assertThat(captor.getValue().getBookingFeeAmount()).isEqualByComparingTo("100.00");
+        assertThat(captor.getValue().getBookingFeeAmount()).isEqualByComparingTo("0");
+        assertThat(captor.getValue().getBookingFeeStatus()).isEqualTo(BookingFeeStatus.NOT_REQUIRED);
     }
 
     @Test
@@ -227,19 +230,20 @@ class BookingServiceImplTest {
     }
 
     @Test
-    void createBookingRejectsOverlappingActiveBooking() {
-        BookingCreateRequest request = bookingRequest(1);
+    void createBookingRejectsOnlinePaymentMethodWhenCashOnly() {
+        BookingCreateRequest request = new BookingCreateRequest(
+                LISTING_ID, Instant.now().plus(30, ChronoUnit.DAYS), 1, "Please call first", null, true,
+                com.anush.hamrospace.common.enums.PaymentMethod.KHALTI);
 
         when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
         when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(bookableListing()));
-        when(bookingRepository.existsByListingIdAndStatusIn(eq(LISTING_ID), anyCollection())).thenReturn(true);
 
-        assertThatThrownBy(() -> service.createBooking(request)).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> service.createBooking(request)).isInstanceOf(BadRequestException.class);
         verify(bookingRepository, never()).save(any());
     }
 
     @Test
-    void createBookingCreatesMonthlyRequestWithTenPercentFee() {
+    void createBookingCreatesDirectBookingConfirmedWithCashOnDoor() {
         BookingCreateRequest request = bookingRequest(2);
 
         when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
@@ -253,11 +257,13 @@ class BookingServiceImplTest {
         ArgumentCaptor<Booking> captor = ArgumentCaptor.forClass(Booking.class);
         verify(bookingRepository).save(captor.capture());
         Booking saved = captor.getValue();
-        assertThat(saved.getStatus()).isEqualTo(BookingStatus.REQUESTED);
+        assertThat(saved.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
         assertThat(saved.getPricingType()).isEqualTo(PricingType.PER_MONTH);
-        assertThat(saved.getBookingFeeAmount()).isEqualByComparingTo("100.00");
+        assertThat(saved.getBookingFeeAmount()).isEqualByComparingTo("0");
+        assertThat(saved.getBookingFeeStatus()).isEqualTo(BookingFeeStatus.NOT_REQUIRED);
+        assertThat(saved.getPaymentMethod()).isEqualTo(com.anush.hamrospace.common.enums.PaymentMethod.CASH);
         assertThat(saved.getTotalPrice()).isEqualByComparingTo("1000.00");
-        assertThat(saved.getAmountDueAtCheckIn()).isEqualByComparingTo("920.00");
+        assertThat(saved.getAmountDueAtCheckIn()).isEqualByComparingTo("1000.00");
         assertThat(saved.isHouseRulesAccepted()).isTrue();
         assertThat(saved.getPaymentDueAt()).isNull();
     }
@@ -281,12 +287,13 @@ class BookingServiceImplTest {
         ArgumentCaptor<Booking> captor = ArgumentCaptor.forClass(Booking.class);
         verify(bookingRepository).save(captor.capture());
         Booking saved = captor.getValue();
-        assertThat(saved.getStatus()).isEqualTo(BookingStatus.PENDING);
+        assertThat(saved.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
         assertThat(saved.getPricingType()).isEqualTo(PricingType.PER_NIGHT);
         assertThat(saved.getNumberOfNights()).isEqualTo(3);
         assertThat(saved.getTotalPrice()).isEqualByComparingTo("1500.00");
-        assertThat(saved.getBookingFeeAmount()).isEqualByComparingTo("200.00");
-        assertThat(saved.getAmountDueAtCheckIn()).isEqualByComparingTo("1340.00");
+        assertThat(saved.getBookingFeeAmount()).isEqualByComparingTo("0");
+        assertThat(saved.getBookingFeeStatus()).isEqualTo(BookingFeeStatus.NOT_REQUIRED);
+        assertThat(saved.getAmountDueAtCheckIn()).isEqualByComparingTo("1500.00");
     }
 
     // ── cancelBooking ────────────────────────────────────────────────────────
@@ -683,7 +690,6 @@ class BookingServiceImplTest {
         listing.setHost(user(HOST_ID));
         listing.setTitle("Sunny apartment");
         listing.setAddress("Kathmandu");
-        listing.setArea("Kathmandu");
         listing.setRent(RENT);
         listing.setPricingType(PricingType.PER_MONTH);
         listing.setMaxGuests(4);
@@ -692,6 +698,48 @@ class BookingServiceImplTest {
         listing.setStatus(ListingStatus.ACTIVE);
         listing.setAvailableFrom(Instant.now().minus(1, ChronoUnit.DAYS));
         return listing;
+    }
+
+    @Test
+    void rejectPaidBookingNotifiesGuestNotHost() {
+        authenticate(HOST_ID);
+        Booking booking = booking(BookingStatus.PAID, BookingFeeStatus.PAID);
+        when(bookingRepository.findByIdAndListingHostIdAndDeletedAtIsNull(BOOKING_ID, HOST_ID))
+                .thenReturn(Optional.of(booking));
+        saveReturnsArgument();
+        when(bookingMapper.toDetailedResponse(any(Booking.class)))
+                .thenReturn(mock(BookingDetailedResponse.class));
+
+        service.rejectBooking(BOOKING_ID, new BookingCancelRequest("Unavailable"));
+
+        ArgumentCaptor<BookingNotificationEvent> eventCaptor =
+                ArgumentCaptor.forClass(BookingNotificationEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        assertThat(eventCaptor.getValue().recipientId()).isEqualTo(GUEST_ID);
+        assertThat(eventCaptor.getValue().type()).isEqualTo(NotificationType.BOOKING_CANCELLED);
+    }
+
+    @Test
+    void createDirectBookingNotifiesBothHostAndGuest() {
+        BookingCreateRequest request = bookingRequest(1);
+        Listing l = bookableListing();
+        l.setBookingMode(com.anush.hamrospace.listing.enums.BookingMode.DIRECT);
+
+        when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(l));
+        when(bookingMapper.toEntity(request)).thenReturn(new Booking());
+        saveReturnsArgument();
+        when(bookingMapper.toDetailedResponse(any(Booking.class)))
+                .thenReturn(mock(BookingDetailedResponse.class));
+
+        service.createBooking(request);
+
+        ArgumentCaptor<BookingNotificationEvent> eventCaptor =
+                ArgumentCaptor.forClass(BookingNotificationEvent.class);
+        verify(eventPublisher, org.mockito.Mockito.times(2)).publishEvent(eventCaptor.capture());
+        assertThat(eventCaptor.getAllValues())
+                .extracting(BookingNotificationEvent::recipientId)
+                .containsExactlyInAnyOrder(HOST_ID, GUEST_ID);
     }
 
     private static User user(UUID id) {

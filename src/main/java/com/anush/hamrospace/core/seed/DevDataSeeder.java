@@ -18,10 +18,12 @@ import com.anush.hamrospace.amenity.enums.AmenityCategory;
 import com.anush.hamrospace.amenity.repository.AmenityRepository;
 import com.anush.hamrospace.listing.entity.Listing;
 import com.anush.hamrospace.listing.entity.ListingImage;
+import com.anush.hamrospace.listing.enums.BookingMode;
 import com.anush.hamrospace.listing.enums.ListingStatus;
 import com.anush.hamrospace.listing.enums.PricingType;
 import com.anush.hamrospace.listing.enums.PropertyType;
 import com.anush.hamrospace.listing.enums.RoomType;
+import com.anush.hamrospace.common.enums.SubmissionSource;
 import com.anush.hamrospace.listing.repository.ListingRepository;
 import com.anush.hamrospace.listing.util.SpatialUtils;
 import com.anush.hamrospace.user.entity.Profile;
@@ -86,7 +88,6 @@ public class DevDataSeeder implements CommandLineRunner {
         Profile profile = new Profile();
         profile.setFullName("HamroSpace Admin");
         profile.setPhoneNumber("+977-9800000000");
-        profile.setAddressType(AddressType.OFFICE);
         profile.setAddress("Biratnagar, Morang, Nepal");
         profile.setBio("Platform administrator account for local development.");
         profile.setPreferredLanguage(PreferredLanguage.ENGLISH);
@@ -107,7 +108,6 @@ public class DevDataSeeder implements CommandLineRunner {
         Profile profile = new Profile();
         profile.setFullName(fullName);
         profile.setPhoneNumber(phone);
-        profile.setAddressType(addressType);
         profile.setAddress(address);
         profile.setBio(bio);
         profile.setPreferredLanguage(PreferredLanguage.ENGLISH);
@@ -178,11 +178,17 @@ public class DevDataSeeder implements CommandLineRunner {
             listing.setRent(BigDecimal.valueOf(template.rent()));
             listing.setDeposit(template.deposit() == null ? null : BigDecimal.valueOf(template.deposit()));
             listing.setAddress(template.address());
-            listing.setArea(template.area());
             listing.setCoordinates(spatialUtils.createPoint(template.latitude(), template.longitude()));
             listing.setStatus(template.status());
             listing.setRejectionReason(template.rejectionReason());
             listing.setPricingType(template.pricingType());
+            listing.setBookingMode(BookingMode.DIRECT);
+            listing.setSubmissionSource(SubmissionSource.HOST_DIRECT);
+            listing.setName(host.getProfile() != null && host.getProfile().getFullName() != null
+                    ? host.getProfile().getFullName() : host.getEmail());
+            listing.setPhoneNumber(host.getProfile() != null && host.getProfile().getPhoneNumber() != null
+                    ? host.getProfile().getPhoneNumber() : "+977-9800000000");
+            listing.setWhatsappNumber(host.getProfile() != null ? host.getProfile().getPhoneNumber() : null);
             listing.setVerified(template.verified());
             listing.setMaxGuests(template.maxGuests());
             listing.setBedrooms(template.bedrooms());

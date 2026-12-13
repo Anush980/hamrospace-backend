@@ -3,6 +3,7 @@ package com.anush.hamrospace.booking.dto.request;
 import java.time.Instant;
 import java.util.UUID;
 
+import com.anush.hamrospace.common.enums.PaymentMethod;
 import com.anush.hamrospace.core.config.jackson.LenientInstantDeserializer;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 
@@ -30,10 +31,17 @@ public record BookingCreateRequest(
     @Min(value = 1, message = "Number of nights must be at least 1")
     Integer numberOfNights,
 
-    Boolean houseRulesAccepted
+    Boolean houseRulesAccepted,
+
+    PaymentMethod paymentMethod
 ) {
 
     public BookingCreateRequest(UUID listingId, Instant moveInDate, Integer numberOfGuests, String notes) {
-        this(listingId, moveInDate, numberOfGuests, notes, null, null);
+        this(listingId, moveInDate, numberOfGuests, notes, null, null, null);
+    }
+
+    public BookingCreateRequest(UUID listingId, Instant moveInDate, Integer numberOfGuests, String notes,
+            Integer numberOfNights, Boolean houseRulesAccepted) {
+        this(listingId, moveInDate, numberOfGuests, notes, numberOfNights, houseRulesAccepted, null);
     }
 }

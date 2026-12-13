@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import com.anush.hamrospace.amenity.dto.response.AmenityResponse;
+import com.anush.hamrospace.listing.enums.BookingMode;
 import com.anush.hamrospace.listing.enums.ListingStatus;
 import com.anush.hamrospace.listing.enums.PricingType;
 import com.anush.hamrospace.listing.enums.PropertyType;
@@ -26,6 +27,7 @@ public record ListingDetailedResponse(
         Double longitude,
         ListingStatus status,
         PricingType pricingType,
+        BookingMode bookingMode,
         boolean verified,
         Integer maxGuests,
         Integer bedrooms,

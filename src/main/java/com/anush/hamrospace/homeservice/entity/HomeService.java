@@ -68,6 +68,9 @@ public class HomeService extends BaseEntity {
     @Column(name = "approval_status", nullable = false, length = 20)
     private HomeServiceStatus approvalStatus = HomeServiceStatus.APPROVED;
 
+    @Column(name = "rejection_reason", length = 1000)
+    private String rejectionReason;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "owner_id")
     private User owner;

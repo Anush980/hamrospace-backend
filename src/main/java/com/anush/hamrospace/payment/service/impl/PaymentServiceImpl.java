@@ -19,6 +19,7 @@ import com.anush.hamrospace.core.exception.http.BadRequestException;
 import com.anush.hamrospace.core.exception.http.ConflictException;
 import com.anush.hamrospace.core.exception.http.ResourceNotFoundException;
 import com.anush.hamrospace.core.security.util.SecurityUtil;
+import com.anush.hamrospace.payment.config.KhaltiProperties;
 import com.anush.hamrospace.payment.dto.request.PaymentInitiateRequest;
 import com.anush.hamrospace.payment.dto.response.PaymentInitiateResponse;
 import com.anush.hamrospace.payment.dto.response.PaymentVerificationResponse;
@@ -52,6 +53,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final BookingRepository bookingRepository;
     private final PaymentGatewayRegistry gatewayRegistry;
     private final ApplicationEventPublisher eventPublisher;
+    private final KhaltiProperties khaltiProperties;
 
     @Override
     public PaymentInitiateResponse initiateBookingFeePayment(UUID bookingId, PaymentInitiateRequest request) {
@@ -66,6 +68,14 @@ public class PaymentServiceImpl implements PaymentService {
 
         if (booking.getGuest() == null || !currentUserId.equals(booking.getGuest().getId())) {
             throw new AccessDeniedException("You do not have access to this booking");
+        }
+
+        if (request.gateway() == PaymentGatewayType.KHALTI && !khaltiProperties.isEnabled()) {
+            throw new ConflictException("Online Khalti payment is currently disabled. Please choose cash on door.");
+        }
+        if (booking.getPaymentMethod() == PaymentMethod.CASH
+                || booking.getBookingFeeStatus() == BookingFeeStatus.NOT_REQUIRED) {
+            throw new ConflictException("This booking uses cash on door. No online payment is required.");
         }
 
         validateBookingPayable(booking);

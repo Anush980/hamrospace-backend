@@ -7,7 +7,6 @@ import org.springframework.transaction.annotation.Transactional;
 import com.anush.hamrospace.common.storage.dto.request.PresignedUploadRequest;
 import com.anush.hamrospace.common.storage.dto.response.PresignedUploadResponse;
 import com.anush.hamrospace.common.storage.service.PresignStorageService;
-import com.anush.hamrospace.common.storage.service.StorageService;
 import com.anush.hamrospace.common.storage.util.StoragePathBuilder;
 import com.anush.hamrospace.core.exception.http.ResourceNotFoundException;
 import com.anush.hamrospace.core.security.util.SecurityUtil;

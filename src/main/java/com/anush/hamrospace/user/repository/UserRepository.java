@@ -28,4 +28,6 @@ public interface UserRepository extends AbstractRepository<User> {
     long countByStatus(UserStatus status);
 
     List<User> findByStatusAndDeletedAtIsNull(UserStatus status);
+
+    List<User> findByRoleAndStatusAndDeletedAtIsNull(UserRole role, UserStatus status);
 } 

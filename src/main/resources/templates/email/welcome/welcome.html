@@ -55,7 +55,6 @@
           <!-- Brand accent bar -->
           <tr><td style="height:5px;line-height:5px;font-size:0;background:#C8102E;">&nbsp;</td></tr>
 
-  
           <tr>
             <td class="px" style="padding:32px 40px 0;">
               <h2 class="t-ink" style="margin:0;font-size:22px;font-weight:900;color:#C8102E;letter-spacing:-0.5px;">
@@ -71,7 +70,7 @@
                 Welcome, <span>{{name}}</span>
               </h1>
               <p class="t-body" style="margin:0;font-size:16px;line-height:1.65;color:#4A4A5C;">
-                Thanks for joining {{appName}}. Enter the code below to verify your email and finish setting up your account.
+                Thanks for joining {{appName}}. Enter this code in the app to verify your email and finish setting up your account.
               </p>
             </td>
           </tr>
@@ -96,33 +95,12 @@
             </td>
           </tr>
 
-          <!-- CTA -->
-          <tr>
-            <td class="px" style="padding:20px 40px 0;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-                <tr>
-                  <td align="center" bgcolor="#C8102E" style="background:#C8102E;border-radius:12px;">
-                    <a href="{{verifyUrl}}"
-                       style="display:block;padding:16px 24px;font-size:16px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:12px;">
-                      Verify email
-                    </a>
-                  </td>
-                </tr>
-              </table>
-              <p class="t-muted" style="margin:14px 0 0;font-size:12px;line-height:1.6;color:#6B6B7B;word-break:break-all;">
-                If the button doesn&rsquo;t work, copy and paste this link into your browser:<br />
-                <a class="link" href="{{verifyUrl}}"
-                   style="color:#C8102E;">{{verifyUrl}}</a>
-              </p>
-            </td>
-          </tr>
-
           <!-- Divider -->
           <tr><td class="px" style="padding:32px 40px 0;"><div class="divider" style="border-top:1px solid #EFE6D8;font-size:0;line-height:0;">&nbsp;</div></td></tr>
 
           <!-- Features -->
           <tr>
-            <td class="px" style="padding:32px 40px 4px;">
+            <td class="px" style="padding:32px 40px 36px;">
               <h2 class="t-ink" style="margin:0 0 22px;font-size:18px;font-weight:800;letter-spacing:-0.3px;color:#1B1B2F;">Getting started</h2>
 
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:22px;">
@@ -132,8 +110,7 @@
                   </td>
                   <td valign="top">
                     <p class="t-ink" style="margin:0 0 4px;font-size:15px;font-weight:700;color:#1B1B2F;">Find a place to rent</p>
-                    <p class="t-body" style="margin:0 0 6px;font-size:14px;line-height:1.6;color:#4A4A5C;">Browse rooms, flats and homes near you, and filter by price, size and availability.</p>
-                    <a class="link" href="{{exploreUrl}}" style="font-size:14px;font-weight:700;color:#C8102E;text-decoration:underline;">Browse rentals</a>
+                    <p class="t-body" style="margin:0;font-size:14px;line-height:1.6;color:#4A4A5C;">Browse rooms, flats and homes near you, and filter by price, size and availability.</p>
                   </td>
                 </tr>
               </table>
@@ -145,8 +122,7 @@
                   </td>
                   <td valign="top">
                     <p class="t-ink" style="margin:0 0 4px;font-size:15px;font-weight:700;color:#1B1B2F;">Shop from local sellers</p>
-                    <p class="t-body" style="margin:0 0 6px;font-size:14px;line-height:1.6;color:#4A4A5C;">Find products and services from sellers in your neighborhood.</p>
-                    <a class="link" href="{{shopUrl}}" style="font-size:14px;font-weight:700;color:#C8102E;text-decoration:underline;">Shop nearby</a>
+                    <p class="t-body" style="margin:0;font-size:14px;line-height:1.6;color:#4A4A5C;">Find products and services from sellers in your neighborhood.</p>
                   </td>
                 </tr>
               </table>
@@ -158,37 +134,13 @@
                   </td>
                   <td valign="top">
                     <p class="t-ink" style="margin:0 0 4px;font-size:15px;font-weight:700;color:#1B1B2F;">List your space or products</p>
-                    <p class="t-body" style="margin:0 0 6px;font-size:14px;line-height:1.6;color:#4A4A5C;">Post a listing, track inquiries and manage everything from one dashboard.</p>
-                    <a class="link" href="{{dashboardUrl}}" style="font-size:14px;font-weight:700;color:#C8102E;text-decoration:underline;">Go to dashboard</a>
+                    <p class="t-body" style="margin:0;font-size:14px;line-height:1.6;color:#4A4A5C;">Post a listing, track inquiries and manage everything from one dashboard.</p>
                   </td>
                 </tr>
               </table>
             </td>
           </tr>
 
-          <!-- Help -->
-          <tr>
-            <td style="padding:32px 0 0;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="help" style="background:#FBF6EE;">
-                <tr>
-                  <td class="px" style="padding:22px 40px;">
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-                      <tr>
-                        <td valign="middle">
-                          <p class="t-ink" style="margin:0 0 2px;font-size:14px;font-weight:700;color:#1B1B2F;">Questions?</p>
-                          <p class="t-body" style="margin:0;font-size:13px;line-height:1.5;color:#4A4A5C;">Our support team is happy to help.</p>
-                        </td>
-                        <td align="right" valign="middle" style="padding-left:12px;white-space:nowrap;">
-                          <a class="link" href="{{supportUrl}}"
-                             style="display:inline-block;padding:9px 16px;border:1px solid #C8102E;border-radius:999px;font-size:13px;font-weight:700;color:#C8102E;">Contact support</a>
-                        </td>
-                      </tr>
-                    </table>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
         </table>
 
         <!-- Footer -->

@@ -11,6 +11,8 @@ public record ProfileRequest(
 
         String phoneNumber,
 
+        String whatsappNumber,
+
         AddressType addressType,
 
         String address,

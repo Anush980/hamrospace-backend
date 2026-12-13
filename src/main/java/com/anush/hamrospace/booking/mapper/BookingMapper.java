@@ -8,6 +8,8 @@ import com.anush.hamrospace.booking.dto.request.BookingCreateRequest;
 import com.anush.hamrospace.booking.dto.response.BookingDetailedResponse;
 import com.anush.hamrospace.booking.dto.response.BookingSummaryResponse;
 import com.anush.hamrospace.booking.entity.Booking;
+import com.anush.hamrospace.booking.enums.BookingFeeStatus;
+import com.anush.hamrospace.booking.enums.BookingStatus;
 import com.anush.hamrospace.common.mapper.MapStructMapperHelper;
 
 @Mapper(componentModel = "spring", uses = { MapStructMapperHelper.class },
@@ -26,6 +28,16 @@ public interface BookingMapper {
     @Mapping(target = "houseRulesAccepted", ignore = true)
     @Mapping(target = "acceptedAt", ignore = true)
     @Mapping(target = "paymentDueAt", ignore = true)
+    @Mapping(target = "bookingFeeStatus", ignore = true)
+    @Mapping(target = "bookingFeePaidAt", ignore = true)
+    @Mapping(target = "status", ignore = true)
+    @Mapping(target = "paymentMethod", ignore = true)
+    @Mapping(target = "checkedInAt", ignore = true)
+    @Mapping(target = "cancelledAt", ignore = true)
+    @Mapping(target = "refundAmount", ignore = true)
+    @Mapping(target = "cancellationReason", ignore = true)
+    @Mapping(target = "listing", ignore = true)
+    @Mapping(target = "guest", ignore = true)
     Booking toEntity(BookingCreateRequest request);
 
     @Mapping(target = "listingId", source = "listing.id")
@@ -35,16 +47,31 @@ public interface BookingMapper {
 
     @Mapping(target = "listingId", source = "listing.id")
     @Mapping(target = "listingTitle", source = "listing.title")
-    @Mapping(target = "listingAddress", expression = "java(booking.getBookingFeeStatus() == com.anush.hamrospace.booking.enums.BookingFeeStatus.PAID && booking.getListing() != null ? booking.getListing().getAddress() : null)")
-    @Mapping(target = "listingLatitude", expression = "java(booking.getBookingFeeStatus() == com.anush.hamrospace.booking.enums.BookingFeeStatus.PAID && booking.getListing() != null ? booking.getListing().getLatitude() : null)")
-    @Mapping(target = "listingLongitude", expression = "java(booking.getBookingFeeStatus() == com.anush.hamrospace.booking.enums.BookingFeeStatus.PAID && booking.getListing() != null ? booking.getListing().getLongitude() : null)")
-    @Mapping(target = "ownerName", expression = "java(booking.getBookingFeeStatus() == com.anush.hamrospace.booking.enums.BookingFeeStatus.PAID && booking.getListing() != null && booking.getListing().getHost() != null && booking.getListing().getHost().getProfile() != null ? booking.getListing().getHost().getProfile().getFullName() : null)")
-    @Mapping(target = "ownerPhone", expression = "java(booking.getBookingFeeStatus() == com.anush.hamrospace.booking.enums.BookingFeeStatus.PAID && booking.getListing() != null && booking.getListing().getHost() != null && booking.getListing().getHost().getProfile() != null ? booking.getListing().getHost().getProfile().getPhoneNumber() : null)")
+    @Mapping(target = "listingAddress", expression = "java(isContactRevealed(booking) && booking.getListing() != null ? booking.getListing().getAddress() : null)")
+    @Mapping(target = "listingLatitude", expression = "java(isContactRevealed(booking) && booking.getListing() != null ? booking.getListing().getLatitude() : null)")
+    @Mapping(target = "listingLongitude", expression = "java(isContactRevealed(booking) && booking.getListing() != null ? booking.getListing().getLongitude() : null)")
+    @Mapping(target = "ownerName", expression = "java(isContactRevealed(booking) && booking.getListing() != null ? booking.getListing().getName() : null)")
+    @Mapping(target = "ownerPhone", expression = "java(isContactRevealed(booking) && booking.getListing() != null ? booking.getListing().getPhoneNumber() : null)")
+    @Mapping(target = "ownerWhatsapp", expression = "java(isContactRevealed(booking) && booking.getListing() != null ? (booking.getListing().getWhatsappNumber() != null && !booking.getListing().getWhatsappNumber().isBlank() ? booking.getListing().getWhatsappNumber() : booking.getListing().getPhoneNumber()) : null)")
     @Mapping(target = "guestId", source = "guest.id")
     @Mapping(target = "guestName", source = "guest.profile.fullName")
-    @Mapping(target = "guestEmail", expression = "java(booking.getBookingFeeStatus() == com.anush.hamrospace.booking.enums.BookingFeeStatus.PAID && booking.getGuest() != null ? booking.getGuest().getEmail() : null)")
-    @Mapping(target = "guestPhone", expression = "java(booking.getBookingFeeStatus() == com.anush.hamrospace.booking.enums.BookingFeeStatus.PAID && booking.getGuest() != null && booking.getGuest().getProfile() != null ? booking.getGuest().getProfile().getPhoneNumber() : null)")
+    @Mapping(target = "guestEmail", expression = "java(isContactRevealed(booking) && booking.getGuest() != null ? booking.getGuest().getEmail() : null)")
+    @Mapping(target = "guestPhone", expression = "java(isContactRevealed(booking) && booking.getGuest() != null && booking.getGuest().getProfile() != null ? booking.getGuest().getProfile().getPhoneNumber() : null)")
+    @Mapping(target = "guestWhatsapp", expression = "java(isContactRevealed(booking) && booking.getGuest() != null && booking.getGuest().getProfile() != null ? (booking.getGuest().getProfile().getWhatsappNumber() != null && !booking.getGuest().getProfile().getWhatsappNumber().isBlank() ? booking.getGuest().getProfile().getWhatsappNumber() : booking.getGuest().getProfile().getPhoneNumber()) : null)")
     @Mapping(target = "canReview", ignore = true)
     @Mapping(target = "reviewId", ignore = true)
     BookingDetailedResponse toDetailedResponse(Booking booking);
+
+    default boolean isContactRevealed(Booking booking) {
+        if (booking == null || booking.getStatus() == null || booking.getBookingFeeStatus() == null) {
+            return false;
+        }
+        boolean feeOk = booking.getBookingFeeStatus() == BookingFeeStatus.PAID
+                || booking.getBookingFeeStatus() == BookingFeeStatus.NOT_REQUIRED;
+        boolean statusOk = booking.getStatus() == BookingStatus.CONFIRMED
+                || booking.getStatus() == BookingStatus.PAID
+                || booking.getStatus() == BookingStatus.CHECKED_IN
+                || booking.getStatus() == BookingStatus.COMPLETED;
+        return feeOk && statusOk;
+    }
 }

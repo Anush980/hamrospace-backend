@@ -55,8 +55,9 @@ public class ReviewServiceImpl implements ReviewService {
 
         Booking booking = bookingRepository.findByIdAndGuestIdAndDeletedAtIsNull(request.bookingId(), currentUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found"));
-        if (booking.getStatus() != BookingStatus.COMPLETED) {
-            throw new ConflictException("Only completed bookings can be reviewed");
+        if (booking.getStatus() != BookingStatus.CHECKED_IN
+                && booking.getStatus() != BookingStatus.COMPLETED) {
+            throw new ConflictException("Only checked-in bookings can be reviewed");
         }
 
         Listing listing = booking.getListing();

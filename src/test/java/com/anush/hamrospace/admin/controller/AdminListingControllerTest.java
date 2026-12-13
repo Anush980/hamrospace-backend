@@ -32,6 +32,7 @@ class AdminListingControllerTest {
     private static final UUID LISTING_ID = UUID.randomUUID();
 
     private AdminListingService service;
+    private final com.anush.hamrospace.listing.service.ListingReportService reportService = org.mockito.Mockito.mock(com.anush.hamrospace.listing.service.ListingReportService.class);
     private MockMvc mockMvc;
 
     @BeforeEach
@@ -39,7 +40,7 @@ class AdminListingControllerTest {
         service = mock(AdminListingService.class);
         LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
-        mockMvc = MockMvcBuilders.standaloneSetup(new AdminListingController(service))
+        mockMvc = MockMvcBuilders.standaloneSetup(new AdminListingController(service, reportService))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setValidator(validator)
                 .build();

@@ -95,7 +95,15 @@ public class FcmPushNotificationSender implements PushNotificationSender {
                         "notification", Map.of(
                                 "title", message.title(),
                                 "body", message.body()),
-                        "data", message.data() == null ? Map.of() : message.data()));
+                        "data", message.data() == null ? Map.of() : message.data(),
+                        "android", Map.of(
+                                "priority", "HIGH",
+                                "notification", Map.of(
+                                        "channel_id", "hamrospace_notifications",
+                                        "sound", "default")),
+                        "apns", Map.of(
+                                "payload", Map.of(
+                                        "aps", Map.of("sound", "default")))));
 
         restClient.post()
                 .uri("https://fcm.googleapis.com/v1/projects/{projectId}/messages:send", projectId)

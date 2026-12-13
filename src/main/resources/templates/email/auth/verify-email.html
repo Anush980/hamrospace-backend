@@ -23,7 +23,6 @@
       .t-muted { color: #8D8E9C !important; }
       .badge { background: #3A1C22 !important; color: #FF7A8A !important; }
       .divider { border-top-color: #2D2D37 !important; }
-      .help { background: #23232B !important; }
       .link { color: #FF7A8A !important; }
       .logo-light { display: none !important; }
       .logo-dark { display: block !important; }
@@ -31,7 +30,6 @@
     /* Outlook.com / Outlook app dark mode */
     [data-ogsb] .bg-page { background-color: #121216 !important; }
     [data-ogsb] .card { background-color: #1C1C23 !important; }
-    [data-ogsb] .help { background-color: #23232B !important; }
     [data-ogsb] .badge { background-color: #3A1C22 !important; }
     [data-ogsc] .t-ink { color: #F5F5F7 !important; }
     [data-ogsc] .t-body { color: #B8B9C6 !important; }
@@ -55,7 +53,7 @@
           <!-- Brand accent bar -->
           <tr><td style="height:5px;line-height:5px;font-size:0;background:#C8102E;">&nbsp;</td></tr>
 
-         <tr>
+          <tr>
             <td class="px" style="padding:32px 40px 0;">
               <h2 class="t-ink" style="margin:0;font-size:22px;font-weight:900;color:#C8102E;letter-spacing:-0.5px;">
                 {{appName}}.
@@ -67,19 +65,19 @@
           <tr>
             <td class="px" style="padding:36px 40px 8px;">
               <h1 class="t-ink" style="margin:0 0 12px;font-size:28px;line-height:1.25;font-weight:800;letter-spacing:-0.5px;color:#1B1B2F;">Verify your email</h1>
-              <p class="t-body" style="margin:0;font-size:16px;line-height:1.65;color:#4A4A5C;">Hi <span>{{name}}</span>, here is your new verification code. Any earlier codes will no longer work.</p>
+              <p class="t-body" style="margin:0;font-size:16px;line-height:1.65;color:#4A4A5C;">Hi <span>{{name}}</span>, enter this verification code in the app to confirm your email address. Any earlier codes will no longer work.</p>
             </td>
           </tr>
 
           <!-- OTP -->
           <tr>
-            <td class="px" style="padding:28px 40px 8px;">
+            <td class="px" style="padding:28px 40px 36px;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
                      style="background:#1B1B2F;border-radius:16px;">
                 <tr>
                   <td align="center" style="padding:28px 20px 26px;">
                     <p style="margin:0 0 14px;font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#C9CBE0;">New verification code</p>
-                    <p class="otp-code" 
+                    <p class="otp-code"
                        style="margin:0 0 0 10px;font-family:'SFMono-Regular',Menlo,Consolas,'Courier New',monospace;font-size:40px;line-height:1.1;font-weight:700;letter-spacing:10px;color:#FFFFFF;">{{otp}}</p>
                     <p style="margin:16px 0 0;font-size:13px;line-height:1.5;color:#C9CBE0;">
                       This code expires in <strong style="color:#FFFFFF;">{{otpExpiryMinutes}} minutes</strong>.
@@ -91,50 +89,6 @@
             </td>
           </tr>
 
-          <!-- CTA -->
-          <tr>
-            <td class="px" style="padding:20px 40px 0;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-                <tr>
-                  <td align="center" bgcolor="#C8102E" style="background:#C8102E;border-radius:12px;">
-                    <a href="{{verifyUrl}}"
-                       style="display:block;padding:16px 24px;font-size:16px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:12px;">
-                      Verify email
-                    </a>
-                  </td>
-                </tr>
-              </table>
-              <p class="t-muted" style="margin:14px 0 0;font-size:12px;line-height:1.6;color:#6B6B7B;word-break:break-all;">
-                If the button doesn&rsquo;t work, copy and paste this link into your browser:<br />
-                <a class="link" href="{{verifyUrl}}"
-                   style="color:#C8102E;">{{verifyUrl}}</a>
-              </p>
-            </td>
-          </tr>
-
-          <!-- Help -->
-          <tr>
-            <td style="padding:32px 0 0;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="help" style="background:#FBF6EE;">
-                <tr>
-                  <td class="px" style="padding:22px 40px;">
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-                      <tr>
-                        <td valign="middle">
-                          <p class="t-ink" style="margin:0 0 2px;font-size:14px;font-weight:700;color:#1B1B2F;">Questions?</p>
-                          <p class="t-body" style="margin:0;font-size:13px;line-height:1.5;color:#4A4A5C;">Our support team is happy to help.</p>
-                        </td>
-                        <td align="right" valign="middle" style="padding-left:12px;white-space:nowrap;">
-                          <a class="link" href="{{supportUrl}}"
-                             style="display:inline-block;padding:9px 16px;border:1px solid #C8102E;border-radius:999px;font-size:13px;font-weight:700;color:#C8102E;">Contact support</a>
-                        </td>
-                      </tr>
-                    </table>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
         </table>
 
         <!-- Footer -->
