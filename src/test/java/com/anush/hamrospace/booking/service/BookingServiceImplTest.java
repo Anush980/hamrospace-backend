@@ -99,6 +99,8 @@ class BookingServiceImplTest {
     private ApplicationEventPublisher eventPublisher;
     @Mock
     private com.anush.hamrospace.payment.service.PaymentService paymentService;
+    @Mock
+    private com.anush.hamrospace.payment.repository.PaymentRepository paymentRepository;
 
     private BookingServiceImpl service;
 
@@ -107,19 +109,15 @@ class BookingServiceImplTest {
         authenticate(GUEST_ID);
 
         BookingProperties defaults = new BookingProperties();
-        lenient().when(bookingProperties.getFeePercentage()).thenReturn(defaults.getFeePercentage());
-        lenient().when(bookingProperties.getMonthlyFeePercentage()).thenReturn(defaults.getMonthlyFeePercentage());
-        lenient().when(bookingProperties.getNightlyFeePercentage()).thenReturn(defaults.getNightlyFeePercentage());
-        lenient().when(bookingProperties.getNightlyMinFee()).thenReturn(defaults.getNightlyMinFee());
-        lenient().when(bookingProperties.getNightlyMaxFee()).thenReturn(defaults.getNightlyMaxFee());
-        lenient().when(bookingProperties.getPlatformFeeShare()).thenReturn(defaults.getPlatformFeeShare());
+        lenient().when(bookingProperties.getPlatformFee()).thenReturn(defaults.getPlatformFee());
         lenient().when(bookingProperties.getMonthlyMinRent()).thenReturn(defaults.getMonthlyMinRent());
         lenient().when(bookingProperties.getPaymentWindowHours()).thenReturn(defaults.getPaymentWindowHours());
 
         BookingFeeCalculator feeCalculator = new BookingFeeCalculator(bookingProperties);
         service = new BookingServiceImpl(
                 userRepository, bookingRepository, bookingMapper, listingRepository, bookingProperties,
-                feeCalculator, reviewRepository, eventPublisher, paymentService);
+                feeCalculator, reviewRepository, eventPublisher, paymentService,
+                new com.anush.hamrospace.payment.config.KhaltiProperties(), paymentRepository);
     }
 
     @AfterEach
@@ -365,6 +363,80 @@ class BookingServiceImplTest {
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.ACCEPTED);
         assertThat(booking.getAcceptedAt()).isNotNull();
         assertThat(booking.getPaymentDueAt()).isAfter(Instant.now().plus(23, ChronoUnit.HOURS));
+    }
+
+    @Test
+    void acceptCounterOfferWaitsForGuestToChoosePayment() {
+        Booking booking = booking(BookingStatus.REQUESTED, BookingFeeStatus.NOT_REQUIRED);
+        booking.setCounterPrice(new BigDecimal("900.00"));
+        when(bookingRepository.findByIdAndGuestIdAndDeletedAtIsNull(BOOKING_ID, GUEST_ID))
+                .thenReturn(Optional.of(booking));
+        when(bookingRepository.existsByListingIdAndStatusIn(eq(LISTING_ID), anyCollection()))
+                .thenReturn(false);
+        saveReturnsArgument();
+        when(bookingMapper.toDetailedResponse(any(Booking.class)))
+                .thenReturn(mock(BookingDetailedResponse.class));
+
+        service.acceptCounterOffer(BOOKING_ID);
+
+        verify(bookingRepository).save(booking);
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.ACCEPTED);
+        assertThat(booking.getMonthlyRent()).isEqualByComparingTo("900.00");
+        assertThat(booking.getPaymentDueAt()).isAfter(Instant.now().plus(23, ChronoUnit.HOURS));
+    }
+
+    @Test
+    void guestCanConfirmAcceptedCashBooking() {
+        Booking booking = booking(BookingStatus.ACCEPTED, BookingFeeStatus.NOT_REQUIRED);
+        when(bookingRepository.findByIdAndGuestIdAndDeletedAtIsNull(BOOKING_ID, GUEST_ID))
+                .thenReturn(Optional.of(booking));
+        saveReturnsArgument();
+        when(bookingMapper.toDetailedResponse(any(Booking.class)))
+                .thenReturn(mock(BookingDetailedResponse.class));
+
+        service.confirmBooking(BOOKING_ID);
+
+        verify(bookingRepository).save(booking);
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(booking.getPaymentMethod()).isEqualTo(
+                com.anush.hamrospace.common.enums.PaymentMethod.CASH);
+        assertThat(booking.getBookingFeeStatus()).isEqualTo(BookingFeeStatus.NOT_REQUIRED);
+        assertThat(booking.getPaymentDueAt()).isNull();
+    }
+
+    @Test
+    void guestCanSwitchToCashAfterStartingKhaltiPayment() {
+        Booking booking = booking(BookingStatus.ACCEPTED, BookingFeeStatus.PENDING);
+        booking.setPaymentMethod(com.anush.hamrospace.common.enums.PaymentMethod.KHALTI);
+        booking.setBookingFeeAmount(new BigDecimal("100.00"));
+        booking.setPlatformFeeAmount(new BigDecimal("10.00"));
+        booking.setOwnerCreditAmount(new BigDecimal("90.00"));
+        when(bookingRepository.findByIdAndGuestIdAndDeletedAtIsNull(BOOKING_ID, GUEST_ID))
+                .thenReturn(Optional.of(booking));
+        saveReturnsArgument();
+        when(bookingMapper.toDetailedResponse(any(Booking.class)))
+                .thenReturn(mock(BookingDetailedResponse.class));
+
+        com.anush.hamrospace.payment.entity.Payment stale = new com.anush.hamrospace.payment.entity.Payment();
+        stale.setStatus(com.anush.hamrospace.payment.enums.PaymentTransactionStatus.PENDING);
+        when(paymentRepository.findByBookingIdAndPurposeAndStatusInAndDeletedAtIsNull(
+                eq(BOOKING_ID),
+                eq(com.anush.hamrospace.payment.enums.PaymentPurpose.BOOKING_FEE),
+                anyCollection()))
+                .thenReturn(List.of(stale));
+
+        service.confirmBooking(BOOKING_ID);
+
+        verify(bookingRepository).save(booking);
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(booking.getPaymentMethod()).isEqualTo(
+                com.anush.hamrospace.common.enums.PaymentMethod.CASH);
+        assertThat(booking.getBookingFeeStatus()).isEqualTo(BookingFeeStatus.NOT_REQUIRED);
+        assertThat(booking.getBookingFeeAmount()).isEqualByComparingTo("0");
+        assertThat(booking.getPaymentDueAt()).isNull();
+        assertThat(stale.getStatus()).isEqualTo(com.anush.hamrospace.payment.enums.PaymentTransactionStatus.CANCELLED);
+        assertThat(stale.getFailureReason()).isEqualTo("Guest switched to cash on door");
+        verify(paymentRepository).saveAll(List.of(stale));
     }
 
     @Test
@@ -740,6 +812,42 @@ class BookingServiceImplTest {
         assertThat(eventCaptor.getAllValues())
                 .extracting(BookingNotificationEvent::recipientId)
                 .containsExactlyInAnyOrder(HOST_ID, GUEST_ID);
+    }
+
+    @Test
+    void createBookingSnapshotsSecurityDepositAndSurvivesListingEdit() {
+        BookingCreateRequest request = bookingRequest(1);
+        Listing l = bookableListing();
+        l.setDeposit(new BigDecimal("20000"));
+        l.setRent(new BigDecimal("10000"));
+
+        when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(l));
+        when(bookingMapper.toEntity(request)).thenReturn(new Booking());
+        saveReturnsArgument();
+        when(bookingMapper.toDetailedResponse(any(Booking.class)))
+                .thenReturn(mock(BookingDetailedResponse.class));
+
+        service.createBooking(request);
+
+        ArgumentCaptor<Booking> savedCaptor = ArgumentCaptor.forClass(Booking.class);
+        verify(bookingRepository).save(savedCaptor.capture());
+        Booking saved = savedCaptor.getValue();
+        assertThat(saved.getSecurityDepositAmount()).isEqualByComparingTo("20000");
+        assertThat(saved.getMonthlyRent()).isEqualByComparingTo("10000");
+
+        // Mutate live listing after booking is created
+        l.setDeposit(new BigDecimal("6000"));
+        l.setRent(new BigDecimal("6000"));
+        l.setTitle("Edited Title");
+
+        BookingMapper realMapper = new com.anush.hamrospace.booking.mapper.BookingMapperImpl();
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                realMapper, "mapStructMapperHelper",
+                new com.anush.hamrospace.common.mapper.MapStructMapperHelper());
+        BookingDetailedResponse mapped = realMapper.toDetailedResponse(saved);
+        assertThat(mapped.securityDepositAmount()).isEqualByComparingTo("20000");
+        assertThat(mapped.monthlyRent()).isEqualByComparingTo("10000");
     }
 
     private static User user(UUID id) {

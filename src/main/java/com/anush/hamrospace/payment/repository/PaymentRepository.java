@@ -28,6 +28,11 @@ public interface PaymentRepository extends AbstractRepository<Payment> {
             PaymentPurpose purpose,
             Collection<PaymentTransactionStatus> statuses);
 
+    java.util.List<Payment> findByBookingIdAndPurposeAndStatusInAndDeletedAtIsNull(
+            UUID bookingId,
+            PaymentPurpose purpose,
+            Collection<PaymentTransactionStatus> statuses);
+
     Optional<Payment> findTopByBookingIdAndPurposeAndDeletedAtIsNullOrderByCreatedAtDesc(UUID bookingId,
             PaymentPurpose purpose);
 

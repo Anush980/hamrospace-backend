@@ -19,55 +19,33 @@ public class BookingFeeCalculator {
     private final BookingProperties properties;
 
     public BookingFeeBreakdown calculate(PricingType pricingType, BigDecimal price, int numberOfNights) {
+        return calculate(pricingType, price, numberOfNights, BigDecimal.ZERO);
+    }
+
+    public BookingFeeBreakdown calculate(
+            PricingType pricingType,
+            BigDecimal price,
+            int numberOfNights,
+            BigDecimal securityDeposit) {
         if (price == null || price.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("Price must be greater than zero");
         }
 
-        BigDecimal fee = pricingType == PricingType.PER_NIGHT
-                ? calculateNightlyFee(price)
-                : calculateMonthlyFee(price);
+        BigDecimal deposit = (securityDeposit != null && securityDeposit.compareTo(BigDecimal.ZERO) > 0)
+                ? securityDeposit.setScale(SCALE, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(SCALE, RoundingMode.HALF_UP);
 
-        BigDecimal platformFee = multiply(fee, percentage(properties.getPlatformFeeShare()));
-        BigDecimal ownerCredit = fee.subtract(platformFee).setScale(SCALE, RoundingMode.HALF_UP);
+        BigDecimal platformFee = (properties.getPlatformFee() != null
+                && properties.getPlatformFee().compareTo(BigDecimal.ZERO) > 0)
+                ? properties.getPlatformFee().setScale(SCALE, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(SCALE, RoundingMode.HALF_UP);
+
+        BigDecimal upfrontTotal = deposit.add(platformFee).setScale(SCALE, RoundingMode.HALF_UP);
 
         int nights = pricingType == PricingType.PER_NIGHT ? Math.max(1, numberOfNights) : 1;
         BigDecimal totalPrice = price.multiply(BigDecimal.valueOf(nights))
                 .setScale(SCALE, RoundingMode.HALF_UP);
-        BigDecimal amountDueAtCheckIn = totalPrice.subtract(ownerCredit)
-                .setScale(SCALE, RoundingMode.HALF_UP);
 
-        return new BookingFeeBreakdown(totalPrice, fee, platformFee, ownerCredit, amountDueAtCheckIn);
-    }
-
-    private BigDecimal calculateMonthlyFee(BigDecimal rent) {
-        BigDecimal rate = percentage(properties.getMonthlyFeePercentage() != null
-                ? properties.getMonthlyFeePercentage()
-                : properties.getFeePercentage());
-        return multiply(rent, rate);
-    }
-
-    private BigDecimal calculateNightlyFee(BigDecimal nightPrice) {
-        BigDecimal fee = multiply(nightPrice, percentage(properties.getNightlyFeePercentage()));
-        BigDecimal min = properties.getNightlyMinFee();
-        BigDecimal max = properties.getNightlyMaxFee();
-
-        if (min != null && fee.compareTo(min) < 0) {
-            return min.setScale(SCALE, RoundingMode.HALF_UP);
-        }
-        if (max != null && fee.compareTo(max) > 0) {
-            return max.setScale(SCALE, RoundingMode.HALF_UP);
-        }
-        return fee;
-    }
-
-    private BigDecimal percentage(BigDecimal percentage) {
-        if (percentage == null) {
-            return BigDecimal.ZERO;
-        }
-        return percentage.divide(BigDecimal.valueOf(100), SCALE, RoundingMode.HALF_UP);
-    }
-
-    private BigDecimal multiply(BigDecimal value, BigDecimal rate) {
-        return value.multiply(rate).setScale(SCALE, RoundingMode.HALF_UP);
+        return new BookingFeeBreakdown(totalPrice, upfrontTotal, platformFee, deposit, totalPrice);
     }
 }

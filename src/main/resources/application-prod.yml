@@ -34,12 +34,7 @@ app:
   frontend-url: ${APP_FRONTEND_URL}
 
   booking:
-    fee-percentage: 10
-    monthly-fee-percentage: 10
-    nightly-fee-percentage: 20
-    nightly-min-fee: 200
-    nightly-max-fee: 1000
-    platform-fee-share: 20
+    platform-fee: ${PLATFORM_FEE:0}
     monthly-min-rent: 1000
     payment-window-hours: 24
 

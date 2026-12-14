@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import com.anush.hamrospace.booking.enums.BookingFeeStatus;
 import com.anush.hamrospace.booking.enums.BookingStatus;
+import com.anush.hamrospace.booking.enums.SettlementStatus;
 import com.anush.hamrospace.common.enums.PaymentMethod;
 import com.anush.hamrospace.listing.enums.PricingType;
 
@@ -31,6 +32,7 @@ public record BookingDetailedResponse(
     BigDecimal platformFeeAmount,
     BigDecimal ownerCreditAmount,
     BigDecimal amountDueAtCheckIn,
+    BigDecimal securityDepositAmount,
 
     UUID guestId,
     String guestName,
@@ -50,6 +52,15 @@ public record BookingDetailedResponse(
     Instant acceptedAt,
     Instant paymentDueAt,
     BigDecimal refundAmount,
+    BigDecimal hostPayoutAmount,
+    SettlementStatus guestRefundStatus,
+    SettlementStatus hostPayoutStatus,
+    String settlementRule,
+    String guestRefundReference,
+    String hostPayoutReference,
+    String settlementNote,
+    Instant guestRefundedAt,
+    Instant hostPaidAt,
     BigDecimal offeredPrice,
     BigDecimal counterPrice,
     boolean listingNegotiable,
@@ -73,8 +84,9 @@ public record BookingDetailedResponse(
             BigDecimal refundAmount, String cancellationReason, Instant cancelledAt,
             Instant checkedInAt, String notes, Instant createdAt, Instant updatedAt) {
         this(id, listingId, listingTitle, listingAddress, null, null, null, null, null, null, null, monthlyRent, bookingFeeAmount,
-                null, null, null, guestId, guestName, guestEmail, null, null, numberOfGuests, null, moveInDate,
-                status, bookingFeeStatus, null, paymentMethod, false, null, null, refundAmount, null, null, false, cancellationReason,
+                null, null, null, null, guestId, guestName, guestEmail, null, null, numberOfGuests, null, moveInDate,
+                status, bookingFeeStatus, null, paymentMethod, false, null, null, refundAmount, BigDecimal.ZERO,
+                SettlementStatus.NONE, SettlementStatus.NONE, null, null, null, null, null, null, null, null, false, cancellationReason,
                 cancelledAt, checkedInAt, notes, false, null, createdAt, updatedAt);
     }
 
@@ -82,10 +94,12 @@ public record BookingDetailedResponse(
         return new BookingDetailedResponse(
                 id, listingId, listingTitle, listingAddress, listingLatitude, listingLongitude, ownerName, ownerPhone,
                 ownerWhatsapp, pricingType, totalPrice, monthlyRent, bookingFeeAmount, platformFeeAmount,
-                ownerCreditAmount, amountDueAtCheckIn, guestId, guestName, guestEmail, guestPhone, guestWhatsapp,
+                ownerCreditAmount, amountDueAtCheckIn, securityDepositAmount, guestId, guestName, guestEmail, guestPhone, guestWhatsapp,
                 numberOfGuests, numberOfNights, moveInDate,
                 status, bookingFeeStatus, bookingFeePaidAt, paymentMethod, houseRulesAccepted, acceptedAt,
-                paymentDueAt, refundAmount, offeredPrice, counterPrice, listingNegotiable, cancellationReason, cancelledAt, checkedInAt, notes, canReview, reviewId,
+                paymentDueAt, refundAmount, hostPayoutAmount, guestRefundStatus, hostPayoutStatus, settlementRule,
+                guestRefundReference, hostPayoutReference, settlementNote, guestRefundedAt, hostPaidAt,
+                offeredPrice, counterPrice, listingNegotiable, cancellationReason, cancelledAt, checkedInAt, notes, canReview, reviewId,
                 createdAt, updatedAt);
     }
 }

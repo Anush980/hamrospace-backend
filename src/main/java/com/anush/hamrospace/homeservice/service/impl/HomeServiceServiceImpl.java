@@ -27,7 +27,6 @@ import com.anush.hamrospace.listing.util.SpatialUtils;
 import com.anush.hamrospace.notification.enums.NotificationType;
 import com.anush.hamrospace.notification.service.NotificationService;
 import com.anush.hamrospace.recommendation.algorithm.GeoDistance;
-import com.anush.hamrospace.user.entity.User;
 import com.anush.hamrospace.user.repository.UserRepository;
 import com.anush.hamrospace.core.security.util.SecurityUtil;
 import org.springframework.security.access.AccessDeniedException;

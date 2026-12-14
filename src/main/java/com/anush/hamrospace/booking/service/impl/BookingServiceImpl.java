@@ -14,14 +14,18 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.anush.hamrospace.booking.dto.request.AdminSettlementTransferRequest;
 import com.anush.hamrospace.booking.dto.request.BookingCancelRequest;
 import com.anush.hamrospace.booking.dto.request.BookingCreateRequest;
 import com.anush.hamrospace.booking.dto.request.BookingFilterRequest;
+import com.anush.hamrospace.booking.dto.response.AdminSettlementResponse;
 import com.anush.hamrospace.booking.dto.response.BookingDetailedResponse;
 import com.anush.hamrospace.booking.dto.response.BookingSummaryResponse;
+import com.anush.hamrospace.booking.dto.response.CancellationPreviewResponse;
 import com.anush.hamrospace.booking.entity.Booking;
 import com.anush.hamrospace.booking.enums.BookingFeeStatus;
 import com.anush.hamrospace.booking.enums.BookingStatus;
+import com.anush.hamrospace.booking.enums.SettlementStatus;
 import com.anush.hamrospace.booking.mapper.BookingMapper;
 import com.anush.hamrospace.booking.repository.BookingRepository;
 import com.anush.hamrospace.booking.service.BookingService;
@@ -45,6 +49,10 @@ import com.anush.hamrospace.listing.enums.PricingType;
 import com.anush.hamrospace.listing.repository.ListingRepository;
 import com.anush.hamrospace.notification.enums.NotificationType;
 import com.anush.hamrospace.notification.event.BookingNotificationEvent;
+import com.anush.hamrospace.payment.entity.Payment;
+import com.anush.hamrospace.payment.enums.PaymentPurpose;
+import com.anush.hamrospace.payment.enums.PaymentTransactionStatus;
+import com.anush.hamrospace.payment.repository.PaymentRepository;
 import com.anush.hamrospace.review.entity.Review;
 import com.anush.hamrospace.review.repository.ReviewRepository;
 import com.anush.hamrospace.user.entity.User;
@@ -91,6 +99,8 @@ public class BookingServiceImpl implements BookingService {
     private final ReviewRepository reviewRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final com.anush.hamrospace.payment.service.PaymentService paymentService;
+    private final com.anush.hamrospace.payment.config.KhaltiProperties khaltiProperties;
+    private final PaymentRepository paymentRepository;
 
     @Override
     public BookingDetailedResponse createBooking(BookingCreateRequest request) {
@@ -134,11 +144,21 @@ public class BookingServiceImpl implements BookingService {
 
         BookingMode bookingMode = listing.getBookingMode() == null ? BookingMode.DIRECT : listing.getBookingMode();
         PaymentMethod paymentMethod = request.paymentMethod() == null ? PaymentMethod.CASH : request.paymentMethod();
-        if (paymentMethod != PaymentMethod.CASH) {
-            throw new BadRequestException("Online payment is currently disabled. Please select cash on door.");
+        if (paymentMethod == PaymentMethod.KHALTI) {
+            if (!khaltiProperties.isEnabled()) {
+                throw new BadRequestException("Online Khalti payment is currently disabled. Please select cash on door.");
+            }
+        } else if (paymentMethod != PaymentMethod.CASH) {
+            throw new BadRequestException("Only Cash on door or Khalti payment is supported.");
         }
 
-        BookingFeeBreakdown breakdown = feeCalculator.calculate(pricingType, listing.getRent(), numberOfNights);
+        BookingFeeBreakdown breakdown = feeCalculator.calculate(
+                pricingType, listing.getRent(), numberOfNights, listing.getDeposit());
+        if (paymentMethod == PaymentMethod.KHALTI
+                && breakdown.bookingFeeAmount().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BadRequestException(
+                    "No upfront security deposit or platform fee is due for this listing. Please select cash on door.");
+        }
 
         Booking booking = bookingMapper.toEntity(request);
         booking.setGuest(guest);
@@ -149,29 +169,44 @@ public class BookingServiceImpl implements BookingService {
         booking.setHouseRulesAccepted(Boolean.TRUE.equals(request.houseRulesAccepted()));
         booking.setMonthlyRent(listing.getRent());
         booking.setTotalPrice(breakdown.totalPrice());
-        booking.setPaymentMethod(PaymentMethod.CASH);
+        booking.setPaymentMethod(paymentMethod);
 
-        // Cash-on-door: no online booking fee is collected.
-        booking.setBookingFeeAmount(BigDecimal.ZERO);
-        booking.setPlatformFeeAmount(BigDecimal.ZERO);
-        booking.setOwnerCreditAmount(BigDecimal.ZERO);
-        booking.setAmountDueAtCheckIn(breakdown.totalPrice());
-        booking.setBookingFeeStatus(BookingFeeStatus.NOT_REQUIRED);
-        booking.setPaymentDueAt(null);
+        if (paymentMethod == PaymentMethod.KHALTI) {
+            booking.setBookingFeeAmount(breakdown.bookingFeeAmount());
+            booking.setPlatformFeeAmount(breakdown.platformFeeAmount());
+            booking.setOwnerCreditAmount(breakdown.ownerCreditAmount());
+            booking.setAmountDueAtCheckIn(breakdown.amountDueAtCheckIn());
+            booking.setBookingFeeStatus(BookingFeeStatus.PENDING);
+        } else {
+            // Cash-on-door: no online booking fee is collected.
+            booking.setBookingFeeAmount(BigDecimal.ZERO);
+            booking.setPlatformFeeAmount(BigDecimal.ZERO);
+            booking.setOwnerCreditAmount(BigDecimal.ZERO);
+            booking.setAmountDueAtCheckIn(breakdown.totalPrice());
+            booking.setBookingFeeStatus(BookingFeeStatus.NOT_REQUIRED);
+            booking.setPaymentDueAt(null);
+        }
         if (listing.isNegotiable() && request.offeredPrice() != null
                 && request.offeredPrice().compareTo(BigDecimal.ZERO) > 0) {
             booking.setOfferedPrice(request.offeredPrice());
         }
 
         if (bookingMode == BookingMode.DIRECT) {
-            // Direct booking: host contact unlocked; guest calls host to confirm.
-            booking.setStatus(BookingStatus.CONFIRMED);
-            booking.setAcceptedAt(Instant.now());
+            if (paymentMethod == PaymentMethod.KHALTI) {
+                booking.setStatus(BookingStatus.ACCEPTED);
+                booking.setAcceptedAt(Instant.now());
+                booking.setPaymentDueAt(Instant.now().plus(bookingProperties.getPaymentWindowHours(), ChronoUnit.HOURS));
+            } else {
+                // Direct booking: host contact unlocked; guest calls host to confirm.
+                booking.setStatus(BookingStatus.CONFIRMED);
+                booking.setAcceptedAt(Instant.now());
+            }
         } else {
             // Request booking: host must approve.
             booking.setStatus(BookingStatus.REQUESTED);
         }
 
+        snapshotListing(booking);
         Booking savedBooking = bookingRepository.save(booking);
         String guestName = savedBooking.getGuest() != null && savedBooking.getGuest().getProfile() != null
                 && savedBooking.getGuest().getProfile().getFullName() != null
@@ -202,9 +237,18 @@ public class BookingServiceImpl implements BookingService {
 
     @Override
     public BookingDetailedResponse cancelBooking(UUID bookingId, BookingCancelRequest request) {
-        UUID guestId = SecurityUtil.getCurrentUserId();
-        Booking booking = bookingRepository.findByIdAndGuestIdAndDeletedAtIsNull(bookingId, guestId)
+        UUID currentUserId = SecurityUtil.getCurrentUserId();
+        Booking booking = bookingRepository.findByIdAndGuestIdAndDeletedAtIsNull(bookingId, currentUserId)
+                .or(() -> bookingRepository.findByIdAndListingHostIdAndDeletedAtIsNull(bookingId, currentUserId))
+                .or(() -> bookingRepository.findById(bookingId))
+                .filter(b -> b.getDeletedAt() == null)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found"));
+
+        boolean guestAction = isGuest(booking, currentUserId);
+        boolean hostAction = isHost(booking, currentUserId);
+        if (!guestAction && !hostAction) {
+            throw new AccessDeniedException("You do not have access to this booking");
+        }
 
         if (!CANCELLABLE_STATUSES.contains(booking.getStatus())) {
             throw new ConflictException("Booking cannot be cancelled in its current status");
@@ -212,20 +256,30 @@ public class BookingServiceImpl implements BookingService {
 
         booking.setStatus(BookingStatus.CANCELLED);
         booking.setCancelledAt(Instant.now());
-        booking.setCancellationReason(request.cancellationReason());
+        booking.setCancellationReason(request != null ? request.cancellationReason() : null);
 
         if (booking.getBookingFeeStatus() == BookingFeeStatus.PAID) {
-            RefundResult refund = calculateGuestCancellationRefund(booking);
-            booking.setRefundAmount(refund.refundAmount());
-            booking.setBookingFeeStatus(refund.status());
+            SettlementSplit split = hostAction
+                    ? calculateHostCancelSplit(booking)
+                    : calculateGuestCancellationSplit(booking);
+            applySettlementSplit(booking, split);
         } else {
             booking.setRefundAmount(BigDecimal.ZERO);
+            booking.setHostPayoutAmount(BigDecimal.ZERO);
         }
 
         Booking savedBooking = bookingRepository.save(booking);
-        publishToHost(savedBooking, NotificationType.BOOKING_CANCELLED,
-                "Booking cancelled",
-                "A booking for " + safeListingTitle(savedBooking) + " was cancelled.");
+        if (hostAction) {
+            String reason = savedBooking.getCancellationReason();
+            String reasonSuffix = (reason != null && !reason.isBlank()) ? " Reason: " + reason.trim() : "";
+            publishToGuest(savedBooking, NotificationType.BOOKING_CANCELLED,
+                    "Booking cancelled by host",
+                    "Your booking for " + safeListingTitle(savedBooking) + " was cancelled by the host." + reasonSuffix);
+        } else {
+            publishToHost(savedBooking, NotificationType.BOOKING_CANCELLED,
+                    "Booking cancelled",
+                    "A booking for " + safeListingTitle(savedBooking) + " was cancelled.");
+        }
         return bookingMapper.toDetailedResponse(savedBooking);
     }
 
@@ -249,38 +303,32 @@ public class BookingServiceImpl implements BookingService {
             BookingFeeBreakdown updated = feeCalculator.calculate(
                     booking.getPricingType() != null ? booking.getPricingType() : PricingType.PER_MONTH,
                     booking.getOfferedPrice(),
-                    booking.getNumberOfNights() != null ? booking.getNumberOfNights() : 1);
+                    booking.getNumberOfNights() != null ? booking.getNumberOfNights() : 1,
+                    booking.getSecurityDepositAmount() != null
+                            ? booking.getSecurityDepositAmount()
+                            : (booking.getListing() != null ? booking.getListing().getDeposit() : null));
             booking.setTotalPrice(updated.totalPrice());
-        }
-
-        // Cash-on-door / no-online-fee: confirm immediately (no Khalti payment window).
-        if (booking.getPaymentMethod() == PaymentMethod.CASH
-                || booking.getBookingFeeStatus() == BookingFeeStatus.NOT_REQUIRED) {
-            booking.setStatus(BookingStatus.CONFIRMED);
-            booking.setPaymentDueAt(null);
-            booking.setBookingFeeStatus(BookingFeeStatus.NOT_REQUIRED);
-            booking.setBookingFeeAmount(BigDecimal.ZERO);
-            booking.setPlatformFeeAmount(BigDecimal.ZERO);
-            booking.setOwnerCreditAmount(BigDecimal.ZERO);
-            if (booking.getTotalPrice() != null) {
-                booking.setAmountDueAtCheckIn(booking.getTotalPrice());
+            if (booking.getPaymentMethod() == PaymentMethod.KHALTI) {
+                booking.setBookingFeeAmount(updated.bookingFeeAmount());
+                booking.setPlatformFeeAmount(updated.platformFeeAmount());
+                booking.setOwnerCreditAmount(updated.ownerCreditAmount());
+                booking.setAmountDueAtCheckIn(updated.amountDueAtCheckIn());
+            } else {
+                booking.setAmountDueAtCheckIn(updated.totalPrice());
             }
-
-            Booking savedBooking = bookingRepository.save(booking);
-            publishToGuest(savedBooking, NotificationType.BOOKING_CONFIRMED,
-                    "Booking request accepted",
-                    "Your booking request for " + safeListingTitle(savedBooking) + " was accepted. Pay cash on door.");
-            return bookingMapper.toDetailedResponse(savedBooking);
         }
 
-        // Online-payment flow (kept for future use when Khalti is enabled).
+        // Host approval is only step one. The guest now chooses how to pay and
+        // confirms the booking from their booking details screen.
         booking.setStatus(BookingStatus.ACCEPTED);
         booking.setPaymentDueAt(now.plus(bookingProperties.getPaymentWindowHours(), ChronoUnit.HOURS));
 
+        snapshotListing(booking);
         Booking savedBooking = bookingRepository.save(booking);
         publishToGuest(savedBooking, NotificationType.BOOKING_ACCEPTED,
                 "Booking request accepted",
-                "Your booking request for " + safeListingTitle(savedBooking) + " was accepted. Please complete payment.");
+                "Your booking request for " + safeListingTitle(savedBooking)
+                        + " was accepted. Choose a payment method and confirm your booking.");
         return bookingMapper.toDetailedResponse(savedBooking);
     }
 
@@ -321,22 +369,35 @@ public class BookingServiceImpl implements BookingService {
         BookingFeeBreakdown updated = feeCalculator.calculate(
                 booking.getPricingType() != null ? booking.getPricingType() : PricingType.PER_MONTH,
                 booking.getCounterPrice(),
-                booking.getNumberOfNights() != null ? booking.getNumberOfNights() : 1);
+                booking.getNumberOfNights() != null ? booking.getNumberOfNights() : 1,
+                booking.getSecurityDepositAmount() != null
+                        ? booking.getSecurityDepositAmount()
+                        : (booking.getListing() != null ? booking.getListing().getDeposit() : null));
         booking.setTotalPrice(updated.totalPrice());
-        booking.setAmountDueAtCheckIn(updated.totalPrice());
         booking.setAcceptedAt(Instant.now());
-        booking.setStatus(BookingStatus.CONFIRMED);
-        booking.setPaymentDueAt(null);
-        booking.setBookingFeeStatus(BookingFeeStatus.NOT_REQUIRED);
-        booking.setBookingFeeAmount(BigDecimal.ZERO);
-        booking.setPlatformFeeAmount(BigDecimal.ZERO);
-        booking.setOwnerCreditAmount(BigDecimal.ZERO);
+        booking.setStatus(BookingStatus.ACCEPTED);
+        booking.setPaymentDueAt(Instant.now().plus(bookingProperties.getPaymentWindowHours(), ChronoUnit.HOURS));
+        if (booking.getPaymentMethod() == PaymentMethod.KHALTI && khaltiProperties.isEnabled()) {
+            booking.setBookingFeeStatus(BookingFeeStatus.PENDING);
+            booking.setBookingFeeAmount(updated.bookingFeeAmount());
+            booking.setPlatformFeeAmount(updated.platformFeeAmount());
+            booking.setOwnerCreditAmount(updated.ownerCreditAmount());
+            booking.setAmountDueAtCheckIn(updated.amountDueAtCheckIn());
+        } else {
+            booking.setAmountDueAtCheckIn(updated.totalPrice());
+            booking.setBookingFeeStatus(BookingFeeStatus.NOT_REQUIRED);
+            booking.setBookingFeeAmount(BigDecimal.ZERO);
+            booking.setPlatformFeeAmount(BigDecimal.ZERO);
+            booking.setOwnerCreditAmount(BigDecimal.ZERO);
+        }
 
+        snapshotListing(booking);
         Booking savedBooking = bookingRepository.save(booking);
-        publishToHost(savedBooking, NotificationType.BOOKING_CONFIRMED,
+        publishToHost(savedBooking, NotificationType.BOOKING_ACCEPTED,
                 "Counter-offer accepted",
                 "Guest accepted your offer of Rs. " + booking.getCounterPrice().stripTrailingZeros().toPlainString()
-                        + " for " + safeListingTitle(savedBooking) + ".");
+                        + " for " + safeListingTitle(savedBooking)
+                        + ". Waiting for the guest to confirm payment.");
         return bookingMapper.toDetailedResponse(savedBooking);
     }
 
@@ -353,9 +414,7 @@ public class BookingServiceImpl implements BookingService {
             booking.setStatus(BookingStatus.CANCELLED);
             booking.setCancelledAt(Instant.now());
             booking.setCancellationReason(request.cancellationReason());
-            RefundResult refund = calculateHostFullRefund(booking);
-            booking.setRefundAmount(refund.refundAmount());
-            booking.setBookingFeeStatus(refund.status());
+            applySettlementSplit(booking, calculateHostCancelSplit(booking));
             Booking savedBooking = bookingRepository.save(booking);
             String reason = savedBooking.getCancellationReason();
             String reasonSuffix = (reason != null && !reason.isBlank()) ? " Reason: " + reason.trim() : "";
@@ -385,13 +444,52 @@ public class BookingServiceImpl implements BookingService {
 
     @Override
     public BookingDetailedResponse confirmBooking(UUID bookingId) {
-        Booking booking = findBookingForHost(bookingId, SecurityUtil.getCurrentUserId());
+        UUID currentUserId = SecurityUtil.getCurrentUserId();
+
+        // Guest: confirm an accepted booking with cash on door. Online gateways
+        // confirm their own bookings through the payment verification flow.
+        Booking guestBooking = bookingRepository
+                .findByIdAndGuestIdAndDeletedAtIsNull(bookingId, currentUserId)
+                .orElse(null);
+        if (guestBooking != null) {
+            if (guestBooking.getStatus() != BookingStatus.ACCEPTED) {
+                throw new ConflictException("Only accepted bookings can be confirmed");
+            }
+            if (guestBooking.getBookingFeeStatus() == BookingFeeStatus.PAID) {
+                throw new ConflictException("This booking is already paid online");
+            }
+
+            // Guest can always fall back to cash on door while the booking is
+            // awaiting confirmation, even if a Khalti payment was started but not completed.
+            cancelActiveOnlinePayments(guestBooking.getId());
+
+            guestBooking.setPaymentMethod(PaymentMethod.CASH);
+            guestBooking.setStatus(BookingStatus.CONFIRMED);
+            guestBooking.setPaymentDueAt(null);
+            guestBooking.setBookingFeeStatus(BookingFeeStatus.NOT_REQUIRED);
+            guestBooking.setBookingFeeAmount(BigDecimal.ZERO);
+            guestBooking.setPlatformFeeAmount(BigDecimal.ZERO);
+            guestBooking.setOwnerCreditAmount(BigDecimal.ZERO);
+            if (guestBooking.getTotalPrice() != null) {
+                guestBooking.setAmountDueAtCheckIn(guestBooking.getTotalPrice());
+            }
+            snapshotListing(guestBooking);
+            Booking savedBooking = bookingRepository.save(guestBooking);
+            publishToHost(savedBooking, NotificationType.BOOKING_CONFIRMED,
+                    "Booking confirmed",
+                    "Guest confirmed the booking for " + safeListingTitle(savedBooking)
+                            + ". Payment: cash on door.");
+            return bookingMapper.toDetailedResponse(savedBooking);
+        }
+
+        Booking booking = findBookingForHost(bookingId, currentUserId);
 
         if (booking.getStatus() != BookingStatus.PENDING) {
             throw new ConflictException("Only pending bookings can be confirmed");
         }
 
         booking.setStatus(BookingStatus.CONFIRMED);
+        snapshotListing(booking);
         Booking savedBooking = bookingRepository.save(booking);
         publishToGuest(savedBooking, NotificationType.BOOKING_CONFIRMED,
                 "Booking confirmed",
@@ -409,6 +507,9 @@ public class BookingServiceImpl implements BookingService {
 
         booking.setStatus(BookingStatus.CHECKED_IN);
         booking.setCheckedInAt(Instant.now());
+        if (booking.getBookingFeeStatus() == BookingFeeStatus.PAID) {
+            applySettlementSplit(booking, calculateCheckedInSplit(booking));
+        }
         Booking savedBooking = bookingRepository.save(booking);
         publishToGuest(savedBooking, NotificationType.BOOKING_CHECKED_IN,
                 "Enjoy your stay!",
@@ -434,6 +535,9 @@ public class BookingServiceImpl implements BookingService {
         }
 
         booking.setStatus(BookingStatus.NO_SHOW);
+        if (booking.getBookingFeeStatus() == BookingFeeStatus.PAID) {
+            applySettlementSplit(booking, calculateNoShowSplit(booking));
+        }
         Booking savedBooking = bookingRepository.save(booking);
         publishToGuest(savedBooking, NotificationType.BOOKING_NO_SHOW,
                 "Marked as no-show",
@@ -470,13 +574,10 @@ public class BookingServiceImpl implements BookingService {
         BigDecimal finalRefund = refundable.subtract(additionalDeduction).setScale(2, RoundingMode.HALF_UP);
         if (finalRefund.compareTo(BigDecimal.ZERO) < 0) finalRefund = BigDecimal.ZERO;
 
-        // Attempt gateway refund first (Khalti etc.). Throws on failure so DB rolls back.
-        if (finalRefund.compareTo(BigDecimal.ZERO) > 0) {
-            paymentService.refundBookingFeePayment(bookingId, finalRefund);
-        }
-
         booking.setRefundAmount(finalRefund);
         booking.setBookingFeeStatus(finalRefund.compareTo(BigDecimal.ZERO) > 0 ? BookingFeeStatus.REFUNDED : BookingFeeStatus.FORFEITED);
+        booking.setGuestRefundStatus(finalRefund.compareTo(BigDecimal.ZERO) > 0 ? SettlementStatus.COMPLETED : SettlementStatus.NONE);
+        booking.setGuestRefundedAt(Instant.now());
 
         Booking savedBooking = bookingRepository.save(booking);
         publishToGuest(savedBooking, NotificationType.BOOKING_CANCELLED,
@@ -591,51 +692,231 @@ public class BookingServiceImpl implements BookingService {
         }
     }
 
-    record RefundResult(BigDecimal refundAmount, BookingFeeStatus status) {}
-
-    /**
-     * Guest cancellation refund rules:
-     * - Platform fee is always kept by the app.
-     * - Same payment day (Asia/Kathmandu): refund full refundable portion (booking fee - platform fee).
-     * - After payment day: 50/50 split of refundable portion between guest and host; app keeps platform fee.
-     */
-    static RefundResult calculateGuestCancellationRefund(Booking booking) {
-        BigDecimal bookingFee = nvl(booking.getBookingFeeAmount());
-        BigDecimal platformFee = nvl(booking.getPlatformFeeAmount());
-        BigDecimal refundable = bookingFee.subtract(platformFee);
-        if (refundable.compareTo(BigDecimal.ZERO) < 0) refundable = BigDecimal.ZERO;
-
-        java.time.ZoneId zone = java.time.ZoneId.of("Asia/Kathmandu");
-        boolean samePaymentDay = false;
-        if (booking.getBookingFeePaidAt() != null) {
-            java.time.LocalDate paidDate = booking.getBookingFeePaidAt().atZone(zone).toLocalDate();
-            java.time.LocalDate today = java.time.LocalDate.now(zone);
-            samePaymentDay = paidDate.equals(today);
+    @Override
+    @Transactional(readOnly = true)
+    public CancellationPreviewResponse getCancellationPreview(UUID bookingId) {
+        UUID currentUserId = SecurityUtil.getCurrentUserId();
+        Booking booking = bookingRepository.findByIdAndGuestIdAndDeletedAtIsNull(bookingId, currentUserId)
+                .or(() -> bookingRepository.findByIdAndListingHostIdAndDeletedAtIsNull(bookingId, currentUserId))
+                .or(() -> bookingRepository.findById(bookingId))
+                .filter(b -> b.getDeletedAt() == null)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found"));
+        if (!isGuest(booking, currentUserId) && !isHost(booking, currentUserId)) {
+            throw new AccessDeniedException("You do not have access to this booking");
         }
-
-        BigDecimal refund = samePaymentDay
-                ? refundable
-                : refundable.multiply(new BigDecimal("0.50")).setScale(2, RoundingMode.HALF_UP);
-
-        refund = refund.setScale(2, RoundingMode.HALF_UP);
-        BookingFeeStatus status = refund.compareTo(BigDecimal.ZERO) > 0 ? BookingFeeStatus.REFUND_PENDING : BookingFeeStatus.FORFEITED;
-        return new RefundResult(refund, status);
+        if (booking.getBookingFeeStatus() != BookingFeeStatus.PAID) {
+            return new CancellationPreviewResponse(
+                    false,
+                    BigDecimal.ZERO,
+                    BigDecimal.ZERO,
+                    BigDecimal.ZERO,
+                    0,
+                    "NO_ONLINE_PAYMENT",
+                    "No online payment was made for this booking.");
+        }
+        SettlementSplit split = isHost(booking, currentUserId)
+                ? calculateHostCancelSplit(booking)
+                : calculateGuestCancellationSplit(booking);
+        BigDecimal paid = nvl(booking.getBookingFeeAmount());
+        String msg = switch (split.rule()) {
+            case "BEFORE_12H_FULL" -> "Cancelled more than " + bookingProperties.getLateCancelHours()
+                    + " hours before check-in: 100% refund (" + split.guestRefundAmount() + ") will be transferred by admin.";
+            case "WITHIN_12H_80_20" -> "Cancelled within " + bookingProperties.getLateCancelHours()
+                    + " hours of check-in: " + bookingProperties.getLateCancelGuestRefundPercent()
+                    + "% refund (" + split.guestRefundAmount() + ") to guest and remaining to host.";
+            default -> "Host cancellation: 100% refund (" + split.guestRefundAmount() + ") will be transferred by admin.";
+        };
+        return new CancellationPreviewResponse(
+                true,
+                paid,
+                split.guestRefundAmount(),
+                split.hostPayoutAmount(),
+                split.refundPercent(),
+                split.rule(),
+                msg);
     }
 
-    /**
-     * Host-initiated cancel/refund: guest gets full refundable portion (booking fee - platform fee).
-     * Platform fee is always kept by the app.
-     */
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<AdminSettlementResponse> getAdminSettlements(boolean pendingOnly, PaginationRequest paginationRequest) {
+        Pageable pageable = PaginationUtil.of(paginationRequest);
+        List<SettlementStatus> statuses = pendingOnly
+                ? List.of(SettlementStatus.PENDING_ADMIN)
+                : List.of(SettlementStatus.PENDING_ADMIN, SettlementStatus.COMPLETED);
+        var page = bookingRepository.findSettlements(statuses, pageable);
+        return PageResponse.from(page.map(this::toAdminSettlementResponse));
+    }
 
-    
-    static RefundResult calculateHostFullRefund(Booking booking) {
+    @Override
+    public AdminSettlementResponse markGuestRefundTransferred(UUID bookingId, AdminSettlementTransferRequest request) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .filter(b -> b.getDeletedAt() == null)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found"));
+        if (booking.getGuestRefundStatus() != SettlementStatus.PENDING_ADMIN) {
+            throw new ConflictException("No pending guest refund for this booking");
+        }
+        booking.setGuestRefundStatus(SettlementStatus.COMPLETED);
+        booking.setGuestRefundedAt(Instant.now());
+        booking.setBookingFeeStatus(BookingFeeStatus.REFUNDED);
+        if (request != null) {
+            if (request.reference() != null && !request.reference().isBlank()) {
+                booking.setGuestRefundReference(request.reference().trim());
+            }
+            if (request.note() != null && !request.note().isBlank()) {
+                booking.setSettlementNote(request.note().trim());
+            }
+        }
+        Booking saved = bookingRepository.save(booking);
+        publishToGuest(saved, NotificationType.BOOKING_CANCELLED,
+                "Refund transferred",
+                "Your refund of Rs. " + nvl(saved.getRefundAmount()).stripTrailingZeros().toPlainString()
+                        + " for " + safeListingTitle(saved) + " has been transferred.");
+        return toAdminSettlementResponse(saved);
+    }
+
+    @Override
+    public AdminSettlementResponse markHostPayoutTransferred(UUID bookingId, AdminSettlementTransferRequest request) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .filter(b -> b.getDeletedAt() == null)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found"));
+        if (booking.getHostPayoutStatus() != SettlementStatus.PENDING_ADMIN) {
+            throw new ConflictException("No pending host payout for this booking");
+        }
+        booking.setHostPayoutStatus(SettlementStatus.COMPLETED);
+        booking.setHostPaidAt(Instant.now());
+        if (request != null) {
+            if (request.reference() != null && !request.reference().isBlank()) {
+                booking.setHostPayoutReference(request.reference().trim());
+            }
+            if (request.note() != null && !request.note().isBlank()) {
+                booking.setSettlementNote(request.note().trim());
+            }
+        }
+        Booking saved = bookingRepository.save(booking);
+        publishToHost(saved, NotificationType.BOOKING_CONFIRMED,
+                "Payout transferred",
+                "Your payout of Rs. " + nvl(saved.getHostPayoutAmount()).stripTrailingZeros().toPlainString()
+                        + " for " + safeListingTitle(saved) + " has been transferred.");
+        return toAdminSettlementResponse(saved);
+    }
+
+    private AdminSettlementResponse toAdminSettlementResponse(Booking b) {
+        var guest = b.getGuest();
+        var guestProfile = guest != null ? guest.getProfile() : null;
+        var host = b.getListing() != null ? b.getListing().getHost() : null;
+        var hostProfile = host != null ? host.getProfile() : null;
+        return new AdminSettlementResponse(
+                b.getId(),
+                b.getListing() != null ? b.getListing().getId() : null,
+                safeListingTitle(b),
+                guest != null ? guest.getId() : null,
+                guestProfile != null ? guestProfile.getFullName() : null,
+                guestProfile != null ? guestProfile.getPhoneNumber() : null,
+                guest != null ? guest.getEmail() : null,
+                host != null ? host.getId() : null,
+                hostProfile != null ? hostProfile.getFullName() : null,
+                hostProfile != null ? hostProfile.getPhoneNumber() : null,
+                hostProfile != null ? hostProfile.getPayoutKhaltiNumber() : null,
+                hostProfile != null ? hostProfile.getPayoutAccountDetails() : null,
+                b.getStatus(),
+                b.getBookingFeeStatus(),
+                b.getPaymentMethod(),
+                nvl(b.getBookingFeeAmount()),
+                nvl(b.getRefundAmount()),
+                nvl(b.getHostPayoutAmount()),
+                b.getGuestRefundStatus() != null ? b.getGuestRefundStatus() : SettlementStatus.NONE,
+                b.getHostPayoutStatus() != null ? b.getHostPayoutStatus() : SettlementStatus.NONE,
+                b.getSettlementRule(),
+                b.getGuestRefundReference(),
+                b.getHostPayoutReference(),
+                b.getSettlementNote(),
+                b.getGuestRefundedAt(),
+                b.getHostPaidAt(),
+                b.getMoveInDate(),
+                b.getCreatedAt());
+    }
+
+    record SettlementSplit(
+            BigDecimal guestRefundAmount,
+            BigDecimal hostPayoutAmount,
+            int refundPercent,
+            String rule,
+            BookingFeeStatus feeStatus) {}
+
+    private void applySettlementSplit(Booking booking, SettlementSplit split) {
+        booking.setRefundAmount(split.guestRefundAmount());
+        booking.setHostPayoutAmount(split.hostPayoutAmount());
+        booking.setGuestRefundStatus(split.guestRefundAmount().compareTo(BigDecimal.ZERO) > 0
+                ? SettlementStatus.PENDING_ADMIN
+                : SettlementStatus.NONE);
+        booking.setHostPayoutStatus(split.hostPayoutAmount().compareTo(BigDecimal.ZERO) > 0
+                ? SettlementStatus.PENDING_ADMIN
+                : SettlementStatus.NONE);
+        booking.setSettlementRule(split.rule());
+        if (split.feeStatus() != null) {
+            booking.setBookingFeeStatus(split.feeStatus());
+        }
+    }
+
+    private BigDecimal refundableBase(Booking booking) {
         BigDecimal bookingFee = nvl(booking.getBookingFeeAmount());
         BigDecimal platformFee = nvl(booking.getPlatformFeeAmount());
-        BigDecimal refundable = bookingFee.subtract(platformFee);
-        if (refundable.compareTo(BigDecimal.ZERO) < 0) refundable = BigDecimal.ZERO;
-        refundable = refundable.setScale(2, RoundingMode.HALF_UP);
-        BookingFeeStatus status = refundable.compareTo(BigDecimal.ZERO) > 0 ? BookingFeeStatus.REFUND_PENDING : BookingFeeStatus.FORFEITED;
-        return new RefundResult(refundable, status);
+        BigDecimal base = bookingFee.subtract(platformFee);
+        return base.compareTo(BigDecimal.ZERO) < 0 ? BigDecimal.ZERO : base.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    SettlementSplit calculateGuestCancellationSplit(Booking booking) {
+        BigDecimal base = refundableBase(booking);
+        java.time.ZoneId zone = java.time.ZoneId.of("Asia/Kathmandu");
+        long cutoffHours = bookingProperties.getLateCancelHours();
+        boolean beforeCutoff = true;
+        if (booking.getMoveInDate() != null) {
+            java.time.LocalDate moveInLocal = booking.getMoveInDate().atZone(zone).toLocalDate();
+            Instant checkInStart = moveInLocal.atStartOfDay(zone).toInstant();
+            Instant cutoff = checkInStart.minus(cutoffHours, ChronoUnit.HOURS);
+            beforeCutoff = Instant.now().isBefore(cutoff);
+        }
+
+        if (beforeCutoff) {
+            BookingFeeStatus status = base.compareTo(BigDecimal.ZERO) > 0
+                    ? BookingFeeStatus.REFUND_PENDING
+                    : BookingFeeStatus.FORFEITED;
+            return new SettlementSplit(base, BigDecimal.ZERO, 100, "BEFORE_12H_FULL", status);
+        }
+
+        int pct = bookingProperties.getLateCancelGuestRefundPercent();
+        BigDecimal guestRefund = base.multiply(BigDecimal.valueOf(pct))
+                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+        BigDecimal hostPayout = base.subtract(guestRefund).setScale(2, RoundingMode.HALF_UP);
+        BookingFeeStatus status = guestRefund.compareTo(BigDecimal.ZERO) > 0
+                ? BookingFeeStatus.REFUND_PENDING
+                : BookingFeeStatus.FORFEITED;
+        return new SettlementSplit(guestRefund, hostPayout, pct, "WITHIN_12H_80_20", status);
+    }
+
+    SettlementSplit calculateHostCancelSplit(Booking booking) {
+        BigDecimal base = refundableBase(booking);
+        BookingFeeStatus status = base.compareTo(BigDecimal.ZERO) > 0
+                ? BookingFeeStatus.REFUND_PENDING
+                : BookingFeeStatus.FORFEITED;
+        return new SettlementSplit(base, BigDecimal.ZERO, 100, "HOST_CANCEL_FULL", status);
+    }
+
+    SettlementSplit calculateNoShowSplit(Booking booking) {
+        BigDecimal base = refundableBase(booking);
+        int pct = bookingProperties.getNoShowGuestRefundPercent();
+        BigDecimal guestRefund = base.multiply(BigDecimal.valueOf(pct))
+                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+        BigDecimal hostPayout = base.subtract(guestRefund).setScale(2, RoundingMode.HALF_UP);
+        BookingFeeStatus status = guestRefund.compareTo(BigDecimal.ZERO) > 0
+                ? BookingFeeStatus.REFUND_PENDING
+                : BookingFeeStatus.FORFEITED;
+        return new SettlementSplit(guestRefund, hostPayout, pct, "NO_SHOW_50_50", status);
+    }
+
+    SettlementSplit calculateCheckedInSplit(Booking booking) {
+        BigDecimal base = refundableBase(booking);
+        return new SettlementSplit(BigDecimal.ZERO, base, 0, "CHECKED_IN_HOST_100", BookingFeeStatus.PAID);
     }
 
     // nv1 method what it does is if a some price is null then it will be set default to zero else it will just be the price
@@ -700,6 +981,53 @@ public class BookingServiceImpl implements BookingService {
         return booking.getListing() != null
                 && booking.getListing().getHost() != null
                 && userId.equals(booking.getListing().getHost().getId());
+    }
+
+    private void snapshotListing(Booking booking) {
+        Listing listing = booking.getListing();
+        if (listing == null) {
+            return;
+        }
+        if (booking.getListingTitleSnapshot() == null) {
+            booking.setListingTitleSnapshot(listing.getTitle());
+        }
+        if (booking.getListingAddressSnapshot() == null) {
+            booking.setListingAddressSnapshot(listing.getAddress());
+        }
+        if (booking.getListingLatitudeSnapshot() == null) {
+            booking.setListingLatitudeSnapshot(listing.getLatitude());
+        }
+        if (booking.getListingLongitudeSnapshot() == null) {
+            booking.setListingLongitudeSnapshot(listing.getLongitude());
+        }
+        if (booking.getOwnerNameSnapshot() == null) {
+            booking.setOwnerNameSnapshot(listing.getName());
+        }
+        if (booking.getOwnerPhoneSnapshot() == null) {
+            booking.setOwnerPhoneSnapshot(listing.getPhoneNumber());
+        }
+        if (booking.getOwnerWhatsappSnapshot() == null) {
+            String whatsapp = listing.getWhatsappNumber();
+            booking.setOwnerWhatsappSnapshot((whatsapp != null && !whatsapp.isBlank()) ? whatsapp : listing.getPhoneNumber());
+        }
+        if (booking.getSecurityDepositAmount() == null) {
+            booking.setSecurityDepositAmount(
+                    listing.getDeposit() != null ? listing.getDeposit() : BigDecimal.ZERO);
+        }
+    }
+
+    private void cancelActiveOnlinePayments(UUID bookingId) {
+        List<Payment> activePayments = paymentRepository.findByBookingIdAndPurposeAndStatusInAndDeletedAtIsNull(
+                bookingId,
+                PaymentPurpose.BOOKING_FEE,
+                List.of(PaymentTransactionStatus.INITIATED, PaymentTransactionStatus.PENDING));
+        for (Payment payment : activePayments) {
+            payment.setStatus(PaymentTransactionStatus.CANCELLED);
+            payment.setFailureReason("Guest switched to cash on door");
+        }
+        if (!activePayments.isEmpty()) {
+            paymentRepository.saveAll(activePayments);
+        }
     }
 
     private void publishToHost(Booking booking, NotificationType type, String title, String message) {

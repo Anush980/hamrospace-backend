@@ -29,6 +29,12 @@ public class Profile extends BaseEntity {
 
     private String whatsappNumber;
 
+    @Column(name = "payout_khalti_number", length = 50)
+    private String payoutKhaltiNumber;
+
+    @Column(name = "payout_account_details", length = 500)
+    private String payoutAccountDetails;
+
     private String address;
 
     private String profileImageUrl;

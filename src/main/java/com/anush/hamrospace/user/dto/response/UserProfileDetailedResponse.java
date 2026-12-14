@@ -16,6 +16,8 @@ public record UserProfileDetailedResponse(
         String fullName,
         String phoneNumber,
         String whatsappNumber,
+        String payoutKhaltiNumber,
+        String payoutAccountDetails,
         AddressType addressType,
         String address,
         String profileImageUrl,

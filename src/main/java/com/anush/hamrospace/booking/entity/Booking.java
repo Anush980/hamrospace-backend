@@ -5,6 +5,7 @@ import java.time.Instant;
 
 import com.anush.hamrospace.booking.enums.BookingFeeStatus;
 import com.anush.hamrospace.booking.enums.BookingStatus;
+import com.anush.hamrospace.booking.enums.SettlementStatus;
 import com.anush.hamrospace.common.entity.BaseEntity;
 import com.anush.hamrospace.common.enums.PaymentMethod;
 import com.anush.hamrospace.listing.entity.Listing;
@@ -100,11 +101,64 @@ public class Booking extends BaseEntity {
     @Column(name = "refund_amount", precision = 12, scale = 2)
     private BigDecimal refundAmount = BigDecimal.ZERO;
 
+    @Column(name = "host_payout_amount", precision = 12, scale = 2)
+    private BigDecimal hostPayoutAmount = BigDecimal.ZERO;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "guest_refund_status", length = 30)
+    private SettlementStatus guestRefundStatus = SettlementStatus.NONE;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "host_payout_status", length = 30)
+    private SettlementStatus hostPayoutStatus = SettlementStatus.NONE;
+
+    @Column(name = "settlement_rule", length = 50)
+    private String settlementRule;
+
+    @Column(name = "guest_refund_reference", length = 120)
+    private String guestRefundReference;
+
+    @Column(name = "host_payout_reference", length = 120)
+    private String hostPayoutReference;
+
+    @Column(name = "settlement_note", length = 500)
+    private String settlementNote;
+
+    @Column(name = "guest_refunded_at")
+    private Instant guestRefundedAt;
+
+    @Column(name = "host_paid_at")
+    private Instant hostPaidAt;
+
     @Column(name = "offered_price", precision = 12, scale = 2)
     private BigDecimal offeredPrice;
 
     @Column(name = "counter_price", precision = 12, scale = 2)
     private BigDecimal counterPrice;
+
+    @Column(name = "security_deposit_amount", precision = 12, scale = 2)
+    private BigDecimal securityDepositAmount;
+
+    @Column(name = "listing_title_snapshot")
+    private String listingTitleSnapshot;
+
+    @Column(name = "listing_address_snapshot")
+    private String listingAddressSnapshot;
+
+    @Column(name = "listing_latitude_snapshot")
+    private Double listingLatitudeSnapshot;
+
+    @Column(name = "listing_longitude_snapshot")
+    private Double listingLongitudeSnapshot;
+
+    @Column(name = "owner_name_snapshot")
+    private String ownerNameSnapshot;
+
+    @Column(name = "owner_phone_snapshot")
+    private String ownerPhoneSnapshot;
+
+    @Column(name = "owner_whatsapp_snapshot")
+    private String ownerWhatsappSnapshot;
 
     @Column(length = 500)
     private String cancellationReason;

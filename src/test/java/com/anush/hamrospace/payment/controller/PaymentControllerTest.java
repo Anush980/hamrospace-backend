@@ -40,7 +40,9 @@ class PaymentControllerTest {
         paymentService = mock(PaymentService.class);
         AppProperties appProperties = mock(AppProperties.class);
         when(appProperties.getFrontendUrl()).thenReturn("http://localhost:3000");
-        mockMvc = MockMvcBuilders.standaloneSetup(new PaymentController(paymentService, appProperties))
+        mockMvc = MockMvcBuilders.standaloneSetup(
+                        new PaymentController(paymentService, appProperties,
+                                new com.anush.hamrospace.payment.config.KhaltiProperties()))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }

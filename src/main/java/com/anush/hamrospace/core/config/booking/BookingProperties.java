@@ -12,23 +12,15 @@ import lombok.Setter;
 @ConfigurationProperties(prefix = "app.booking")
 public class BookingProperties {
 
-    /**
-     * Kept for backward compatibility with older configs. New code uses
-     * monthlyFeePercentage / nightlyFeePercentage.
-     */
-    private BigDecimal feePercentage = BigDecimal.TEN;
-
-    private BigDecimal monthlyFeePercentage = BigDecimal.TEN;
-
-    private BigDecimal nightlyFeePercentage = new BigDecimal("20");
-
-    private BigDecimal nightlyMinFee = new BigDecimal("200");
-
-    private BigDecimal nightlyMaxFee = new BigDecimal("1000");
-
-    private BigDecimal platformFeeShare = new BigDecimal("20");
+    private BigDecimal platformFee = BigDecimal.ZERO;
 
     private BigDecimal monthlyMinRent = new BigDecimal("1000");
 
     private long paymentWindowHours = 24;
+
+    private long lateCancelHours = 12;
+
+    private int lateCancelGuestRefundPercent = 80;
+
+    private int noShowGuestRefundPercent = 50;
 }

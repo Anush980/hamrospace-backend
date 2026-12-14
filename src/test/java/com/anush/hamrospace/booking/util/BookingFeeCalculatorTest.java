@@ -12,50 +12,47 @@ import com.anush.hamrospace.listing.enums.PricingType;
 
 class BookingFeeCalculatorTest {
 
+    private BookingProperties props;
     private BookingFeeCalculator calculator;
 
     @BeforeEach
     void setUp() {
-        calculator = new BookingFeeCalculator(new BookingProperties());
+        props = new BookingProperties();
+        calculator = new BookingFeeCalculator(props);
     }
 
     @Test
-    void monthlyFeeIsTenPercentWithTwentyPercentPlatformShare() {
-        BookingFeeBreakdown result = calculator.calculate(PricingType.PER_MONTH, new BigDecimal("10000"), 1);
+    void upfrontTotalIsSecurityDepositPlusZeroPlatformFeeByDefault() {
+        BookingFeeBreakdown result = calculator.calculate(
+                PricingType.PER_MONTH, new BigDecimal("10000"), 1, new BigDecimal("5000"));
 
         assertThat(result.totalPrice()).isEqualByComparingTo("10000");
-        assertThat(result.bookingFeeAmount()).isEqualByComparingTo("1000");
-        assertThat(result.platformFeeAmount()).isEqualByComparingTo("200");
-        assertThat(result.ownerCreditAmount()).isEqualByComparingTo("800");
-        assertThat(result.amountDueAtCheckIn()).isEqualByComparingTo("9200");
+        assertThat(result.bookingFeeAmount()).isEqualByComparingTo("5000");
+        assertThat(result.platformFeeAmount()).isEqualByComparingTo("0");
+        assertThat(result.ownerCreditAmount()).isEqualByComparingTo("5000");
+        assertThat(result.amountDueAtCheckIn()).isEqualByComparingTo("10000");
     }
 
     @Test
-    void monthlyFeeHasNoMinimumOrMaximum() {
+    void noDepositAndZeroPlatformFeeMeansZeroUpfront() {
         BookingFeeBreakdown result = calculator.calculate(PricingType.PER_MONTH, new BigDecimal("1000"), 1);
 
-        assertThat(result.bookingFeeAmount()).isEqualByComparingTo("100");
-        assertThat(result.amountDueAtCheckIn()).isEqualByComparingTo("920");
+        assertThat(result.bookingFeeAmount()).isEqualByComparingTo("0");
+        assertThat(result.platformFeeAmount()).isEqualByComparingTo("0");
+        assertThat(result.ownerCreditAmount()).isEqualByComparingTo("0");
+        assertThat(result.amountDueAtCheckIn()).isEqualByComparingTo("1000");
     }
 
     @Test
-    void nightlyFeeUsesFirstNightPriceAndMinimum() {
-        BookingFeeBreakdown result = calculator.calculate(PricingType.PER_NIGHT, new BigDecimal("500"), 3);
+    void nightlyMultipliesNightsForTotalPriceAndIncludesConfiguredPlatformFee() {
+        props.setPlatformFee(new BigDecimal("100"));
+        BookingFeeBreakdown result = calculator.calculate(
+                PricingType.PER_NIGHT, new BigDecimal("500"), 3, new BigDecimal("300"));
 
         assertThat(result.totalPrice()).isEqualByComparingTo("1500");
-        assertThat(result.bookingFeeAmount()).isEqualByComparingTo("200");
-        assertThat(result.platformFeeAmount()).isEqualByComparingTo("40");
-        assertThat(result.ownerCreditAmount()).isEqualByComparingTo("160");
-        assertThat(result.amountDueAtCheckIn()).isEqualByComparingTo("1340");
-    }
-
-    @Test
-    void nightlyFeeIsCappedAtOneThousand() {
-        BookingFeeBreakdown result = calculator.calculate(PricingType.PER_NIGHT, new BigDecimal("6000"), 1);
-
-        assertThat(result.bookingFeeAmount()).isEqualByComparingTo("1000");
-        assertThat(result.platformFeeAmount()).isEqualByComparingTo("200");
-        assertThat(result.ownerCreditAmount()).isEqualByComparingTo("800");
-        assertThat(result.amountDueAtCheckIn()).isEqualByComparingTo("5200");
+        assertThat(result.bookingFeeAmount()).isEqualByComparingTo("400");
+        assertThat(result.platformFeeAmount()).isEqualByComparingTo("100");
+        assertThat(result.ownerCreditAmount()).isEqualByComparingTo("300");
+        assertThat(result.amountDueAtCheckIn()).isEqualByComparingTo("1500");
     }
 }

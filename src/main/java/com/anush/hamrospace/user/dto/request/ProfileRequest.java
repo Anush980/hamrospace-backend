@@ -13,6 +13,10 @@ public record ProfileRequest(
 
         String whatsappNumber,
 
+        String payoutKhaltiNumber,
+
+        String payoutAccountDetails,
+
         AddressType addressType,
 
         String address,

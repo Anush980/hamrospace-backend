@@ -8,10 +8,13 @@ import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import com.anush.hamrospace.booking.entity.Booking;
 import com.anush.hamrospace.booking.enums.BookingFeeStatus;
 import com.anush.hamrospace.booking.enums.BookingStatus;
+import com.anush.hamrospace.booking.enums.SettlementStatus;
 import com.anush.hamrospace.common.repository.AbstractRepository;
 
 public interface BookingRepository extends AbstractRepository<Booking> {
@@ -31,4 +34,7 @@ public interface BookingRepository extends AbstractRepository<Booking> {
    List<Booking> findByStatusAndPaymentDueAtBefore(BookingStatus status, Instant now);
 
     Page<Booking> findByDeletedAtIsNullAndBookingFeeStatus(BookingFeeStatus status, Pageable pageable);
+
+    @Query("select b from Booking b where b.deletedAt is null and (b.guestRefundStatus in :statuses or b.hostPayoutStatus in :statuses) order by b.updatedAt desc")
+    Page<Booking> findSettlements(@Param("statuses") Collection<SettlementStatus> statuses, Pageable pageable);
 }

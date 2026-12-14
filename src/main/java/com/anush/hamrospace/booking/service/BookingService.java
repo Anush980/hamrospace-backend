@@ -2,11 +2,14 @@ package com.anush.hamrospace.booking.service;
 
 import java.util.UUID;
 
+import com.anush.hamrospace.booking.dto.request.AdminSettlementTransferRequest;
 import com.anush.hamrospace.booking.dto.request.BookingCancelRequest;
 import com.anush.hamrospace.booking.dto.request.BookingCreateRequest;
 import com.anush.hamrospace.booking.dto.request.BookingFilterRequest;
+import com.anush.hamrospace.booking.dto.response.AdminSettlementResponse;
 import com.anush.hamrospace.booking.dto.response.BookingDetailedResponse;
 import com.anush.hamrospace.booking.dto.response.BookingSummaryResponse;
+import com.anush.hamrospace.booking.dto.response.CancellationPreviewResponse;
 import com.anush.hamrospace.common.dto.response.PageResponse;
 import com.anush.hamrospace.common.pagination.PaginationRequest;
 
@@ -44,4 +47,12 @@ public interface BookingService {
     BookingDetailedResponse adminRefundBooking(UUID bookingId, com.anush.hamrospace.booking.dto.request.BookingRefundRequest request);
 
     com.anush.hamrospace.common.dto.response.PageResponse<BookingSummaryResponse> getRefundRequests(com.anush.hamrospace.common.pagination.PaginationRequest paginationRequest);
+
+    CancellationPreviewResponse getCancellationPreview(UUID bookingId);
+
+    PageResponse<AdminSettlementResponse> getAdminSettlements(boolean pendingOnly, PaginationRequest paginationRequest);
+
+    AdminSettlementResponse markGuestRefundTransferred(UUID bookingId, AdminSettlementTransferRequest request);
+
+    AdminSettlementResponse markHostPayoutTransferred(UUID bookingId, AdminSettlementTransferRequest request);
 }

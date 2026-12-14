@@ -1,6 +1,7 @@
 package com.anush.hamrospace.payment.controller;
 
 import java.net.URI;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.anush.hamrospace.common.constants.ApiPath;
 import com.anush.hamrospace.common.dto.response.ApiResponse;
 import com.anush.hamrospace.core.config.AppProperties;
+import com.anush.hamrospace.payment.config.KhaltiProperties;
 import com.anush.hamrospace.payment.dto.response.PaymentVerificationResponse;
 import com.anush.hamrospace.payment.service.PaymentService;
 
@@ -30,6 +32,13 @@ public class PaymentController {
 
     private final PaymentService paymentService;
     private final AppProperties appProperties;
+    private final KhaltiProperties khaltiProperties;
+
+    @GetMapping("/config")
+    @Operation(summary = "Get enabled payment gateways configuration")
+    public ApiResponse<Map<String, Boolean>> getPaymentConfig() {
+        return ApiResponse.ok("Payment config fetched", Map.of("khaltiEnabled", khaltiProperties.isEnabled()));
+    }
 
     @PostMapping("/{id}/verify")
     @Operation(summary = "Verify a payment with the payment gateway")

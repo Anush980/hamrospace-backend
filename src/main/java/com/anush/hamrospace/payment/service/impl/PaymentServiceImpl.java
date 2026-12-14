@@ -13,6 +13,8 @@ import com.anush.hamrospace.booking.entity.Booking;
 import com.anush.hamrospace.booking.enums.BookingFeeStatus;
 import com.anush.hamrospace.booking.enums.BookingStatus;
 import com.anush.hamrospace.booking.repository.BookingRepository;
+import com.anush.hamrospace.booking.util.BookingFeeBreakdown;
+import com.anush.hamrospace.booking.util.BookingFeeCalculator;
 import com.anush.hamrospace.common.enums.PaymentMethod;
 import com.anush.hamrospace.core.exception.http.AccessDeniedException;
 import com.anush.hamrospace.core.exception.http.BadRequestException;
@@ -54,6 +56,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final PaymentGatewayRegistry gatewayRegistry;
     private final ApplicationEventPublisher eventPublisher;
     private final KhaltiProperties khaltiProperties;
+    private final BookingFeeCalculator feeCalculator;
 
     @Override
     public PaymentInitiateResponse initiateBookingFeePayment(UUID bookingId, PaymentInitiateRequest request) {
@@ -73,7 +76,27 @@ public class PaymentServiceImpl implements PaymentService {
         if (request.gateway() == PaymentGatewayType.KHALTI && !khaltiProperties.isEnabled()) {
             throw new ConflictException("Online Khalti payment is currently disabled. Please choose cash on door.");
         }
-        if (booking.getPaymentMethod() == PaymentMethod.CASH
+        if ((booking.getPaymentMethod() == PaymentMethod.CASH
+                || booking.getBookingFeeStatus() == BookingFeeStatus.NOT_REQUIRED)
+                && booking.getStatus() == BookingStatus.ACCEPTED
+                && request.gateway() == PaymentGatewayType.KHALTI
+                && khaltiProperties.isEnabled()
+                && booking.getMonthlyRent() != null) {
+            BookingFeeBreakdown breakdown = feeCalculator.calculate(
+                    booking.getPricingType() != null ? booking.getPricingType() : com.anush.hamrospace.listing.enums.PricingType.PER_MONTH,
+                    booking.getMonthlyRent(),
+                    booking.getNumberOfNights() != null ? booking.getNumberOfNights() : 1,
+                    booking.getSecurityDepositAmount() != null
+                            ? booking.getSecurityDepositAmount()
+                            : (booking.getListing() != null ? booking.getListing().getDeposit() : null));
+            booking.setPaymentMethod(PaymentMethod.KHALTI);
+            booking.setBookingFeeStatus(BookingFeeStatus.PENDING);
+            booking.setBookingFeeAmount(breakdown.bookingFeeAmount());
+            booking.setPlatformFeeAmount(breakdown.platformFeeAmount());
+            booking.setOwnerCreditAmount(breakdown.ownerCreditAmount());
+            booking.setAmountDueAtCheckIn(breakdown.amountDueAtCheckIn());
+            bookingRepository.save(booking);
+        } else if (booking.getPaymentMethod() == PaymentMethod.CASH
                 || booking.getBookingFeeStatus() == BookingFeeStatus.NOT_REQUIRED) {
             throw new ConflictException("This booking uses cash on door. No online payment is required.");
         }

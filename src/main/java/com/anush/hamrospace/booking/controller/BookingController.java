@@ -23,6 +23,7 @@ import java.util.UUID;
 
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -107,7 +108,7 @@ public class BookingController {
     }
 
     @PatchMapping(ApiPath.ID + "/confirm")
-    @Operation(summary = "Confirm a booking (host only)")
+    @Operation(summary = "Confirm a booking (guest cash-on-door or host)")
     public ApiResponse<BookingDetailedResponse> confirmBooking(@PathVariable("id") UUID bookingId) {
         return ApiResponse.ok("Booking confirmed successfully", bookingService.confirmBooking(bookingId));
     }
@@ -155,6 +156,44 @@ public class BookingController {
             @Valid PaginationRequest paginationRequest) {
         return ApiResponse.ok("Refund requests fetched successfully",
                 bookingService.getRefundRequests(paginationRequest));
+    }
+
+    @GetMapping(ApiPath.ID + "/cancellation-preview")
+    @Operation(summary = "Preview refund/payout calculation before cancelling")
+    public ApiResponse<com.anush.hamrospace.booking.dto.response.CancellationPreviewResponse> getCancellationPreview(
+            @PathVariable("id") UUID bookingId) {
+        return ApiResponse.ok("Cancellation preview calculated",
+                bookingService.getCancellationPreview(bookingId));
+    }
+
+    @GetMapping("/admin/settlements")
+    @Operation(summary = "List Khalti settlements pending or completed (admin only)")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ApiResponse<com.anush.hamrospace.common.dto.response.PageResponse<com.anush.hamrospace.booking.dto.response.AdminSettlementResponse>> getAdminSettlements(
+            @RequestParam(name = "pendingOnly", defaultValue = "true") boolean pendingOnly,
+            @Valid PaginationRequest paginationRequest) {
+        return ApiResponse.ok("Admin settlements fetched successfully",
+                bookingService.getAdminSettlements(pendingOnly, paginationRequest));
+    }
+
+    @PatchMapping(ApiPath.ID + "/admin/refund-transferred")
+    @Operation(summary = "Mark guest refund as manually transferred (admin only)")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ApiResponse<com.anush.hamrospace.booking.dto.response.AdminSettlementResponse> markGuestRefundTransferred(
+            @PathVariable("id") UUID bookingId,
+            @RequestBody(required = false) @Valid com.anush.hamrospace.booking.dto.request.AdminSettlementTransferRequest request) {
+        return ApiResponse.ok("Guest refund marked as transferred",
+                bookingService.markGuestRefundTransferred(bookingId, request));
+    }
+
+    @PatchMapping(ApiPath.ID + "/admin/host-payout-transferred")
+    @Operation(summary = "Mark host payout as manually transferred (admin only)")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ApiResponse<com.anush.hamrospace.booking.dto.response.AdminSettlementResponse> markHostPayoutTransferred(
+            @PathVariable("id") UUID bookingId,
+            @RequestBody(required = false) @Valid com.anush.hamrospace.booking.dto.request.AdminSettlementTransferRequest request) {
+        return ApiResponse.ok("Host payout marked as transferred",
+                bookingService.markHostPayoutTransferred(bookingId, request));
     }
 
     @PostMapping(ApiPath.ID + "/payments/initiate")

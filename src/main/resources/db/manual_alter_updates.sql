@@ -31,3 +31,14 @@ CREATE TABLE IF NOT EXISTS home_service_templates (
 CREATE INDEX IF NOT EXISTS idx_home_service_templates_category
     ON home_service_templates(category_id)
     WHERE deleted_at IS NULL;
+
+-- 6. Booking snapshot fields (confirmed booking details must not drift with listing edits)
+ALTER TABLE bookings
+    ADD COLUMN IF NOT EXISTS security_deposit_amount NUMERIC(12, 2),
+    ADD COLUMN IF NOT EXISTS listing_title_snapshot VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS listing_address_snapshot VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS listing_latitude_snapshot DOUBLE PRECISION,
+    ADD COLUMN IF NOT EXISTS listing_longitude_snapshot DOUBLE PRECISION,
+    ADD COLUMN IF NOT EXISTS owner_name_snapshot VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS owner_phone_snapshot VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS owner_whatsapp_snapshot VARCHAR(255);
