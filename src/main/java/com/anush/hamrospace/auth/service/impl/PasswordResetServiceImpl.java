@@ -83,10 +83,8 @@ public class PasswordResetServiceImpl implements PasswordResetService {
 
     @Override
     public void forgotPassword(ForgotPasswordRequest request) {
-        User user = userRepository.findByEmail(request.email())
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
-
-        issuePasswordReset(user);
+        userRepository.findByEmail(request.email())
+            .ifPresent(this::issuePasswordReset);
     }
 
     @Override
