@@ -79,6 +79,54 @@ class ListingMetadataValidatorTest {
     }
 
     @Test
+    void rejectsEmptySpecificationMapWhenRequiredSpecExists() {
+        ListingType type = type(Set.of(ListingPurpose.FOR_RENT));
+        stubLinks(link(type, spec("bedrooms", SpecInputType.NUMBER, null, null), true, false, 1));
+
+        assertThatThrownBy(() -> validator.validateAndNormalize(
+                type, ListingPurpose.FOR_RENT, Map.of()))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("Required specification 'bedrooms' is missing");
+    }
+
+    @Test
+    void rejectsNullSpecificationMapWhenRequiredSpecExists() {
+        ListingType type = type(Set.of(ListingPurpose.FOR_RENT));
+        stubLinks(link(type, spec("bedrooms", SpecInputType.NUMBER, null, null), true, false, 1));
+
+        assertThatThrownBy(() -> validator.validateAndNormalize(
+                type, ListingPurpose.FOR_RENT, null))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("Required specification 'bedrooms' is missing");
+    }
+
+    @Test
+    void updateAllowsInactiveSpecificationAlreadyOnListing() {
+        ListingType type = type(Set.of(ListingPurpose.FOR_RENT));
+        SpecDefinition bedrooms = spec("bedrooms", SpecInputType.NUMBER, null, null);
+        ListingTypeSpecification deactivatedLink = link(type, bedrooms, true, false, 1);
+        when(typeSpecificationRepository
+                .findByListingTypeIdAndSpecificationActiveTrueAndSpecificationDeletedAtIsNullOrderByDisplayOrderAsc(
+                        org.mockito.ArgumentMatchers.any()))
+                .thenReturn(List.of());
+        when(typeSpecificationRepository.findByListingTypeIdAndDeletedAtIsNullOrderByDisplayOrderAsc(type.getId()))
+                .thenReturn(List.of(deactivatedLink));
+
+        Map<String, Object> result = validator.validateAndNormalize(
+                type, ListingPurpose.FOR_RENT, Map.of("bedrooms", "2"), true);
+
+        assertThat(result.get("bedrooms")).isEqualTo(new BigDecimal("2"));
+    }
+
+    @Test
+    void acceptsEmptySpecificationMapWhenNoRequiredSpecExists() {
+        ListingType type = type(Set.of(ListingPurpose.FOR_RENT));
+        stubLinks(link(type, spec("bedrooms", SpecInputType.NUMBER, null, null), false, false, 1));
+
+        assertThat(validator.validateAndNormalize(type, ListingPurpose.FOR_RENT, Map.of())).isEmpty();
+    }
+
+    @Test
     void rejectsMoreThanFiveCustomEntries() {
         ListingType type = type(Set.of(ListingPurpose.FOR_RENT));
         stubLinks();
@@ -120,6 +168,49 @@ class ListingMetadataValidatorTest {
         assertThat(resolved.get(0).unit()).isNull();
         assertThat(resolved.get(2).name()).isEqualTo("Balcony");
         assertThat(resolved.get(2).value()).isEqualTo("South facing");
+    }
+
+    @Test
+    void updatePreservesUnchangedAndOmittedLegacyStoredSpecs() {
+        ListingType type = type(Set.of(ListingPurpose.FOR_RENT));
+        SpecDefinition bedrooms = spec("bedrooms", SpecInputType.NUMBER, null, null);
+        stubLinks(link(type, bedrooms, true, true, 1));
+
+        Map<String, Object> existing = new LinkedHashMap<>();
+        existing.put("bedrooms", new BigDecimal("2"));
+        existing.put("beds", new BigDecimal("2"));
+
+        // submitted omits the unlinked legacy key; both must survive
+        Map<String, Object> result = validator.validateUpdate(
+                type, ListingPurpose.FOR_RENT, Map.of("bedrooms", "2"), existing, true);
+        assertThat(result.get("bedrooms")).isEqualTo(new BigDecimal("2"));
+        assertThat(result.get("beds")).isEqualTo(new BigDecimal("2"));
+
+        // unchanged legacy key in submitted payload is accepted too
+        Map<String, Object> submitted = new LinkedHashMap<>();
+        submitted.put("bedrooms", "2");
+        submitted.put("beds", new BigDecimal("2"));
+        Map<String, Object> result2 = validator.validateUpdate(
+                type, ListingPurpose.FOR_RENT, submitted, existing, true);
+        assertThat(result2.get("beds")).isEqualTo(new BigDecimal("2"));
+    }
+
+    @Test
+    void updateRejectsChangedOrNewlyAddedUnlinkedSpec() {
+        ListingType type = type(Set.of(ListingPurpose.FOR_RENT));
+        SpecDefinition bedrooms = spec("bedrooms", SpecInputType.NUMBER, null, null);
+        stubLinks(link(type, bedrooms, true, true, 1));
+
+        Map<String, Object> existing = Map.of("bedrooms", new BigDecimal("2"), "beds", new BigDecimal("2"));
+        assertThatThrownBy(() -> validator.validateUpdate(
+                type, ListingPurpose.FOR_RENT, Map.of("bedrooms", "2", "beds", "5"), existing, true))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("not allowed for listing type");
+
+        assertThatThrownBy(() -> validator.validateUpdate(
+                type, ListingPurpose.FOR_RENT, Map.of("bedrooms", "2", "max_guests", "4"), existing, true))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("not allowed for listing type");
     }
 
     private ListingType type(Set<ListingPurpose> purposes) {

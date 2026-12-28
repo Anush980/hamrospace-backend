@@ -264,11 +264,10 @@ public class NotificationServiceImpl implements NotificationService {
         int fetchSize = Math.min(Math.max((page + 1) * size * 15, 100), 1000);
         List<Notification> rows = notificationRepository.findAdminBroadcasts(status, PageRequest.of(0, fetchSize));
 
+        // Admins must see every broadcast they created, including SINGLE_USER promos.
+        // Only the public feed filters SINGLE_USER audiences out.
         java.util.LinkedHashMap<String, List<Notification>> grouped = new java.util.LinkedHashMap<>();
         for (Notification n : rows) {
-            if (n.getAudience() == NotificationAudience.SINGLE_USER) {
-                continue;
-            }
             String key = n.getBroadcastId() != null
                     ? n.getBroadcastId().toString()
                     : n.getId().toString();

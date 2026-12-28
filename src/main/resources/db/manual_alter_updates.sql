@@ -5,7 +5,7 @@ ALTER TABLE profiles
     ADD COLUMN IF NOT EXISTS whatsapp_number VARCHAR(255);
 
 -- 2. Listing negotiable flag
-ALTER TABLE listings
+ALTER TABLE listing
     ADD COLUMN IF NOT EXISTS negotiable BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- 3. Booking negotiation prices
@@ -46,3 +46,7 @@ ALTER TABLE bookings
 -- 7. Promotional notification audience (exclude SINGLE_USER from public feed)
 ALTER TABLE notifications
     ADD COLUMN IF NOT EXISTS audience VARCHAR(20);
+
+-- 8. Profile address type (persisted profile preference)
+ALTER TABLE profiles
+    ADD COLUMN IF NOT EXISTS address_type VARCHAR(50);

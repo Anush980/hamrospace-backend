@@ -10,6 +10,7 @@ import org.springframework.data.jpa.domain.Specification;
 
 import com.anush.hamrospace.listing.dto.request.ListingFilterRequest;
 import com.anush.hamrospace.listing.entity.Listing;
+import com.anush.hamrospace.listing.enums.ListingStatus;
 
 import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Join;
@@ -39,9 +40,10 @@ public class ListingSpecification {
                 predicates.add(cb.equal(root.get("host").get("id"), hostId));
             } else {
                 // Public search must only expose listings that are switched on and bookable.
-                // Status is intentionally not checked: newly created listings may be PENDING by design.
+                // Newly created listings may be PENDING by design, but RENTED listings must be hidden.
                 predicates.add(cb.isTrue(root.get("active")));
                 predicates.add(cb.isTrue(root.get("available")));
+                predicates.add(cb.notEqual(root.get("status"), ListingStatus.RENTED));
             }
 
             if (filter != null) {

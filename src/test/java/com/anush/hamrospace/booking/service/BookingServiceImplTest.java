@@ -136,7 +136,7 @@ class BookingServiceImplTest {
         BookingDetailedResponse expected = mock(BookingDetailedResponse.class);
 
         when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
-        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
+        when(listingRepository.findByIdForUpdate(LISTING_ID)).thenReturn(Optional.of(listing));
         when(bookingMapper.toEntity(request)).thenReturn(new Booking());
         saveReturnsArgument();
         when(bookingMapper.toDetailedResponse(any(Booking.class))).thenReturn(expected);
@@ -163,7 +163,7 @@ class BookingServiceImplTest {
         BookingDetailedResponse expected = mock(BookingDetailedResponse.class);
 
         when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
-        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(bookableListing()));
+        when(listingRepository.findByIdForUpdate(LISTING_ID)).thenReturn(Optional.of(bookableListing()));
         when(bookingMapper.toEntity(request)).thenReturn(new Booking());
         saveReturnsArgument();
         when(bookingMapper.toDetailedResponse(any(Booking.class))).thenReturn(expected);
@@ -180,7 +180,7 @@ class BookingServiceImplTest {
     @Test
     void createBookingFailsWhenListingDoesNotExist() {
         when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
-        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.empty());
+        when(listingRepository.findByIdForUpdate(LISTING_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.createBooking(bookingRequest(1)))
                 .isInstanceOf(ResourceNotFoundException.class);
@@ -210,7 +210,7 @@ class BookingServiceImplTest {
                 LISTING_ID, Instant.now().plus(1, ChronoUnit.DAYS), 1, null);
 
         when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
-        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
+        when(listingRepository.findByIdForUpdate(LISTING_ID)).thenReturn(Optional.of(listing));
 
         assertThatThrownBy(() -> service.createBooking(request)).isInstanceOf(ConflictException.class);
         verify(bookingRepository, never()).save(any());
@@ -222,7 +222,7 @@ class BookingServiceImplTest {
         listing.setSpecifications(Map.of("max_guests", 2));
 
         when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
-        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
+        when(listingRepository.findByIdForUpdate(LISTING_ID)).thenReturn(Optional.of(listing));
 
         assertThatThrownBy(() -> service.createBooking(bookingRequest(3)))
                 .isInstanceOf(ConflictException.class);
@@ -232,7 +232,7 @@ class BookingServiceImplTest {
     @Test
     void createBookingRejectsListingAlreadyConfirmedByAnotherBooking() {
         when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
-        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(bookableListing()));
+        when(listingRepository.findByIdForUpdate(LISTING_ID)).thenReturn(Optional.of(bookableListing()));
         when(bookingRepository.existsByListingIdAndStatusIn(eq(LISTING_ID), anyCollection()))
                 .thenReturn(true);
 
@@ -248,7 +248,7 @@ class BookingServiceImplTest {
         listing.setBookingMode(BookingMode.INQUIRY);
 
         when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
-        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
+        when(listingRepository.findByIdForUpdate(LISTING_ID)).thenReturn(Optional.of(listing));
 
         assertThatThrownBy(() -> service.createBooking(bookingRequest(1)))
                 .isInstanceOf(BadRequestException.class);
@@ -262,7 +262,7 @@ class BookingServiceImplTest {
                 com.anush.hamrospace.common.enums.PaymentMethod.KHALTI);
 
         when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
-        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(bookableListing()));
+        when(listingRepository.findByIdForUpdate(LISTING_ID)).thenReturn(Optional.of(bookableListing()));
 
         assertThatThrownBy(() -> service.createBooking(request)).isInstanceOf(BadRequestException.class);
         verify(bookingRepository, never()).save(any());
@@ -273,7 +273,7 @@ class BookingServiceImplTest {
         BookingCreateRequest request = bookingRequest(2);
 
         when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
-        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(bookableListing()));
+        when(listingRepository.findByIdForUpdate(LISTING_ID)).thenReturn(Optional.of(bookableListing()));
         when(bookingMapper.toEntity(request)).thenReturn(new Booking());
         saveReturnsArgument();
         when(bookingMapper.toDetailedResponse(any(Booking.class))).thenReturn(mock(BookingDetailedResponse.class));
@@ -303,7 +303,7 @@ class BookingServiceImplTest {
                 LISTING_ID, Instant.now().plus(30, ChronoUnit.DAYS), 2, "Weekend stay", 3, null);
 
         when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
-        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
+        when(listingRepository.findByIdForUpdate(LISTING_ID)).thenReturn(Optional.of(listing));
         when(bookingMapper.toEntity(request)).thenReturn(new Booking());
         saveReturnsArgument();
         when(bookingMapper.toDetailedResponse(any(Booking.class))).thenReturn(mock(BookingDetailedResponse.class));
@@ -391,6 +391,20 @@ class BookingServiceImplTest {
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.ACCEPTED);
         assertThat(booking.getAcceptedAt()).isNotNull();
         assertThat(booking.getPaymentDueAt()).isAfter(Instant.now().plus(23, ChronoUnit.HOURS));
+    }
+
+    @Test
+    void counterOfferRejectsNonNegotiableListing() {
+        authenticate(HOST_ID);
+        Booking booking = booking(BookingStatus.REQUESTED, BookingFeeStatus.PENDING);
+        booking.getListing().setNegotiable(false);
+        when(bookingRepository.findByIdAndListingHostIdAndDeletedAtIsNull(BOOKING_ID, HOST_ID))
+                .thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> service.counterOffer(BOOKING_ID, new BigDecimal("40000")))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("non-negotiable");
+        verify(bookingRepository, never()).save(any());
     }
 
     @Test
@@ -696,7 +710,7 @@ class BookingServiceImplTest {
         BookingDetailedResponse enriched = mock(BookingDetailedResponse.class);
         when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
         when(bookingMapper.toDetailedResponse(booking)).thenReturn(mapped);
-        when(reviewRepository.findByBookingIdAndDeletedAtIsNull(BOOKING_ID)).thenReturn(Optional.empty());
+        when(reviewRepository.findByBookingId(BOOKING_ID)).thenReturn(Optional.empty());
         when(mapped.withReviewInfo(true, null)).thenReturn(enriched);
 
         assertThat(service.getBookingById(BOOKING_ID)).isSameAs(enriched);
@@ -713,11 +727,28 @@ class BookingServiceImplTest {
         BookingDetailedResponse enriched = mock(BookingDetailedResponse.class);
         when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
         when(bookingMapper.toDetailedResponse(booking)).thenReturn(mapped);
-        when(reviewRepository.findByBookingIdAndDeletedAtIsNull(BOOKING_ID)).thenReturn(Optional.of(review));
+        when(reviewRepository.findByBookingId(BOOKING_ID)).thenReturn(Optional.of(review));
         when(mapped.withReviewInfo(false, reviewId)).thenReturn(enriched);
 
         assertThat(service.getBookingById(BOOKING_ID)).isSameAs(enriched);
         verify(mapped).withReviewInfo(false, reviewId);
+    }
+
+    @Test
+    void getBookingByIdDisablesReviewWhenPreviousReviewWasRemovedByAdmin() {
+        Booking booking = booking(BookingStatus.COMPLETED, BookingFeeStatus.PAID);
+        Review removed = new Review();
+        removed.setId(UUID.randomUUID());
+        removed.setDeletedAt(java.time.Instant.now());
+        BookingDetailedResponse mapped = mock(BookingDetailedResponse.class);
+        BookingDetailedResponse enriched = mock(BookingDetailedResponse.class);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingMapper.toDetailedResponse(booking)).thenReturn(mapped);
+        when(reviewRepository.findByBookingId(BOOKING_ID)).thenReturn(Optional.of(removed));
+        when(mapped.withReviewInfo(false, null)).thenReturn(enriched);
+
+        assertThat(service.getBookingById(BOOKING_ID)).isSameAs(enriched);
+        verify(mapped).withReviewInfo(false, null);
     }
 
     @Test
@@ -749,7 +780,7 @@ class BookingServiceImplTest {
         Listing listing = bookableListing();
         mutation.accept(listing);
         when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
-        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
+        when(listingRepository.findByIdForUpdate(LISTING_ID)).thenReturn(Optional.of(listing));
 
         assertThatThrownBy(() -> service.createBooking(bookingRequest(1)))
                 .isInstanceOf(ConflictException.class);
@@ -826,7 +857,7 @@ class BookingServiceImplTest {
         l.setBookingMode(com.anush.hamrospace.listing.enums.BookingMode.DIRECT);
 
         when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
-        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(l));
+        when(listingRepository.findByIdForUpdate(LISTING_ID)).thenReturn(Optional.of(l));
         when(bookingMapper.toEntity(request)).thenReturn(new Booking());
         saveReturnsArgument();
         when(bookingMapper.toDetailedResponse(any(Booking.class)))
@@ -850,7 +881,7 @@ class BookingServiceImplTest {
         l.setRent(new BigDecimal("10000"));
 
         when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
-        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(l));
+        when(listingRepository.findByIdForUpdate(LISTING_ID)).thenReturn(Optional.of(l));
         when(bookingMapper.toEntity(request)).thenReturn(new Booking());
         saveReturnsArgument();
         when(bookingMapper.toDetailedResponse(any(Booking.class)))

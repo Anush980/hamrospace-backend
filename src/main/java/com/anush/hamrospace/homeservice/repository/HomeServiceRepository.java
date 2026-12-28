@@ -17,6 +17,8 @@ public interface HomeServiceRepository extends AbstractRepository<HomeService> {
 
     Optional<HomeService> findByIdAndDeletedAtIsNull(UUID id);
 
+    boolean existsByCategoryIdAndDeletedAtIsNull(UUID categoryId);
+
     // Public/admin search uses Specification (same approach as listing recommendations/specification).
     // See HomeServiceSpecification and HomeServiceServiceImpl.
 

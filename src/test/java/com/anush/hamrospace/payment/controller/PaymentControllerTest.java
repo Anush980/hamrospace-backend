@@ -85,6 +85,16 @@ class PaymentControllerTest {
                         org.hamcrest.Matchers.containsString("status=FAILED")));
     }
 
+    @Test
+    void khaltiCallbackWithBlankPidxRedirectsToFailureInsteadOf415() throws Exception {
+        when(paymentService.handleKhaltiCallback("   ")).thenThrow(new RuntimeException("blank pidx"));
+
+        mockMvc.perform(get("/v1/payments/khalti/callback").param("pidx", "   "))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location",
+                        org.hamcrest.Matchers.containsString("status=FAILED")));
+    }
+
     private static PaymentVerificationResponse verifiedResponse() {
         return new PaymentVerificationResponse(
                 PAYMENT_ID, BOOKING_ID, PaymentGatewayType.KHALTI, PaymentPurpose.BOOKING_FEE,

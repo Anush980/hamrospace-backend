@@ -38,6 +38,7 @@ import com.anush.hamrospace.listing.entity.Listing;
 import com.anush.hamrospace.review.dto.response.ReviewResponse;
 import com.anush.hamrospace.review.entity.Review;
 import com.anush.hamrospace.review.repository.ReviewRepository;
+import com.anush.hamrospace.review.service.ReviewImageService;
 import com.anush.hamrospace.review.service.ReviewService;
 import com.anush.hamrospace.user.enums.UserRole;
 import com.anush.hamrospace.user.enums.UserStatus;
@@ -54,6 +55,8 @@ class AdminReviewServiceImplTest {
     private ReviewRepository reviewRepository;
     @Mock
     private ReviewService reviewService;
+    @Mock
+    private ReviewImageService reviewImageService;
 
     @InjectMocks
     private AdminReviewServiceImpl service;
@@ -61,6 +64,7 @@ class AdminReviewServiceImplTest {
     @BeforeEach
     void setUp() {
         authenticate(ADMIN_ID, UserRole.ADMIN);
+        org.mockito.Mockito.lenient().when(reviewImageService.toPublicUrls(any(Review.class))).thenReturn(List.of());
     }
 
     @AfterEach
@@ -104,6 +108,24 @@ class AdminReviewServiceImplTest {
         assertThat(result.getContent().get(0).listingId()).isEqualTo(LISTING_ID);
         assertThat(result.getContent().get(0).rating()).isEqualTo(5);
         assertThat(result.getTotalElements()).isEqualTo(1);
+    }
+
+    @SuppressWarnings({ "rawtypes", "unchecked" })
+    @Test
+    void getReviewsIncludesReviewImageUrls() {
+        PaginationRequest paginationRequest = new PaginationRequest();
+        Pageable pageable = PaginationUtil.of(paginationRequest);
+        Review review = review();
+        List<String> images = List.of("https://cdn.example.com/reviews/a.jpg",
+                "https://cdn.example.com/reviews/b.jpg");
+        when(reviewImageService.toPublicUrls(review)).thenReturn(images);
+        when(reviewRepository.findAll(any(Specification.class), eq(pageable)))
+                .thenReturn(new PageImpl<>(List.of(review), pageable, 1));
+
+        PageResponse<ReviewResponse> result = service.getReviews(null, paginationRequest);
+
+        assertThat(result.getContent()).hasSize(1);
+        assertThat(result.getContent().get(0).imageUrls()).containsExactlyElementsOf(images);
     }
 
     // ── mutations ────────────────────────────────────────────────────────────

@@ -1,5 +1,6 @@
 package com.anush.hamrospace.user.entity;
 import com.anush.hamrospace.common.entity.BaseEntity;
+import com.anush.hamrospace.user.enums.AddressType;
 import com.anush.hamrospace.user.enums.PreferredLanguage;
 import com.anush.hamrospace.user.enums.UiTheme;
 import jakarta.persistence.Column;
@@ -36,6 +37,9 @@ public class Profile extends BaseEntity {
     private String payoutAccountDetails;
 
     private String address;
+
+    @Enumerated(EnumType.STRING)
+    private AddressType addressType;
 
     private String profileImageUrl;
 

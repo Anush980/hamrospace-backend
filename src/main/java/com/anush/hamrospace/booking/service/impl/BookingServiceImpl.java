@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.context.ApplicationEventPublisher;
@@ -72,7 +73,7 @@ public class BookingServiceImpl implements BookingService {
             BookingStatus.PENDING, BookingStatus.CONFIRMED, BookingStatus.PAID, BookingStatus.CHECKED_IN);
 
     private static final List<BookingStatus> SECURED_STATUSES = List.of(
-            BookingStatus.ACCEPTED, BookingStatus.PAID, BookingStatus.CHECKED_IN);
+            BookingStatus.ACCEPTED, BookingStatus.CONFIRMED, BookingStatus.PAID, BookingStatus.CHECKED_IN);
 
     private static final List<BookingStatus> HOST_REQUEST_STATUSES = List.of(
             BookingStatus.REQUESTED, BookingStatus.PENDING, BookingStatus.ACCEPTED,
@@ -111,7 +112,8 @@ public class BookingServiceImpl implements BookingService {
         User guest = userRepository.findById(guestId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
-        Listing listing = listingRepository.findByIdAndDeletedAtIsNull(request.listingId())
+        // Lock the listing row so concurrent booking requests for the same listing are serialized.
+        Listing listing = listingRepository.findByIdForUpdate(request.listingId())
                 .orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
 
         if (listing.getHost() != null && guestId.equals(listing.getHost().getId())) {
@@ -125,6 +127,10 @@ public class BookingServiceImpl implements BookingService {
         if (bookingRepository.existsByListingIdAndGuestIdAndStatusInAndDeletedAtIsNull(
                 listing.getId(), guestId, ACTIVE_GUEST_BOOKING_STATUSES)) {
             throw new ConflictException("You already have an active booking for this listing");
+        }
+
+        if (bookingRepository.existsByListingIdAndStatusIn(listing.getId(), SECURED_STATUSES)) {
+            throw new ConflictException("Listing is already reserved by another booking");
         }
 
         PricingType pricingType = supportedPricingType(listing);
@@ -298,6 +304,8 @@ public class BookingServiceImpl implements BookingService {
         if (booking.getStatus() != BookingStatus.REQUESTED) {
             throw new ConflictException("Only requested bookings can be accepted");
         }
+        // Serialize concurrent accepts for the same listing.
+        listingRepository.findByIdForUpdate(booking.getListing().getId());
         if (bookingRepository.existsByListingIdAndStatusIn(booking.getListing().getId(), SECURED_STATUSES)) {
             throw new ConflictException("Listing is already reserved by another booking");
         }
@@ -346,6 +354,9 @@ public class BookingServiceImpl implements BookingService {
         }
         if (counterPrice == null || counterPrice.compareTo(BigDecimal.ZERO) <= 0) {
             throw new BadRequestException("Counter price must be greater than zero");
+        }
+        if (booking.getListing() == null || !booking.getListing().isNegotiable()) {
+            throw new BadRequestException("Counter-offers are not allowed for non-negotiable listings");
         }
         booking.setCounterPrice(counterPrice);
         Booking savedBooking = bookingRepository.save(booking);
@@ -974,10 +985,14 @@ public class BookingServiceImpl implements BookingService {
                         && booking.getBookingFeeStatus() != BookingFeeStatus.NOT_REQUIRED)) {
             return response;
         }
-        UUID reviewId = reviewRepository.findByBookingIdAndDeletedAtIsNull(booking.getId())
+        // A review that an admin removed (soft-deleted) still occupies the booking:
+        // the guest cannot review that booking again.
+        Optional<Review> existingReview = reviewRepository.findByBookingId(booking.getId());
+        UUID reviewId = existingReview
+                .filter(review -> review.getDeletedAt() == null)
                 .map(Review::getId)
                 .orElse(null);
-        boolean canReview = reviewId == null;
+        boolean canReview = existingReview.isEmpty();
         return response.withReviewInfo(canReview, reviewId);
     }
 

@@ -176,6 +176,7 @@ BEGIN
         SELECT 1 FROM information_schema.columns
         WHERE table_name = 'listing' AND column_name = 'property_type'
     ) THEN
+        -- 8a. Assign type + purpose first so the backfill knows each listing's allowed specs.
         UPDATE listing l
         SET purpose = 'FOR_RENT',
             listing_type_id = CASE
@@ -183,15 +184,48 @@ BEGIN
                 WHEN l.property_type::text = 'HOUSE' THEN (SELECT id FROM listing_types WHERE code = 'HOUSE')
                 WHEN l.property_type::text = 'SHUTTER' THEN (SELECT id FROM listing_types WHERE code = 'SHUTTER')
                 ELSE (SELECT id FROM listing_types WHERE code = 'FLAT_APARTMENT')
-            END,
-            specifications = jsonb_strip_nulls(jsonb_build_object(
-                'max_guests', CASE WHEN l.max_guests > 0 THEN l.max_guests END,
-                'bedrooms', CASE WHEN l.bedrooms > 0 THEN l.bedrooms END,
-                'beds', CASE WHEN l.beds > 0 THEN l.beds END,
-                'bathrooms', CASE WHEN l.bathrooms > 0 THEN l.bathrooms END,
-                'area_sqft', CASE WHEN l.area_sqft > 0 THEN l.area_sqft END,
-                'room_type', l.room_type::text
-            ));
+            END;
+
+        -- 8b. Only real legacy values that are valid specs for the listing's type go into
+        -- specifications. Any other real legacy values are kept under specifications.legacy
+        -- so nothing is lost when the deprecated columns are dropped.
+        WITH raw AS (
+            SELECT l.id,
+                   l.listing_type_id,
+                   jsonb_strip_nulls(jsonb_build_object(
+                       'max_guests', CASE WHEN l.max_guests > 0 THEN l.max_guests END,
+                       'bedrooms', CASE WHEN l.bedrooms > 0 THEN l.bedrooms END,
+                       'beds', CASE WHEN l.beds > 0 THEN l.beds END,
+                       'bathrooms', CASE WHEN l.bathrooms > 0 THEN l.bathrooms END,
+                       'area_sqft', CASE WHEN l.area_sqft > 0 THEN l.area_sqft END,
+                       'room_type', CASE WHEN l.room_type IS NOT NULL AND l.room_type::text <> ''
+                                         THEN l.room_type::text END
+                   )) AS legacy_values
+            FROM listing l
+        ),
+        allowed AS (
+            SELECT lts.listing_type_id, s.code
+            FROM listing_type_specifications lts
+            JOIN specifications s ON s.id = lts.specification_id
+        ),
+        split AS (
+            SELECT r.id,
+                   COALESCE((
+                       SELECT jsonb_object_agg(e.key, e.value)
+                       FROM jsonb_each(r.legacy_values) e
+                       JOIN allowed a ON a.listing_type_id = r.listing_type_id AND a.code = e.key
+                   ), '{}'::jsonb) AS matched,
+                   COALESCE(r.legacy_values - ARRAY(
+                       SELECT a.code FROM allowed a WHERE a.listing_type_id = r.listing_type_id
+                   ), '{}'::jsonb) AS unmatched
+            FROM raw r
+        )
+        UPDATE listing l
+        SET specifications = s.matched
+            || CASE WHEN s.unmatched = '{}'::jsonb THEN '{}'::jsonb
+                    ELSE jsonb_build_object('legacy', s.unmatched) END
+        FROM split s
+        WHERE l.id = s.id;
     END IF;
 END $$;
 

@@ -35,6 +35,7 @@ import com.anush.hamrospace.core.security.user.UserPrincipal;
 import com.anush.hamrospace.notification.dto.request.PromotionalNotificationRequest;
 import com.anush.hamrospace.notification.dto.response.NotificationResponse;
 import com.anush.hamrospace.notification.entity.Notification;
+import com.anush.hamrospace.notification.enums.NotificationAudience;
 import com.anush.hamrospace.notification.enums.NotificationCategory;
 import com.anush.hamrospace.notification.enums.NotificationStatus;
 import com.anush.hamrospace.notification.enums.NotificationType;
@@ -359,5 +360,36 @@ class NotificationServiceImplTest {
                 userId, userId + "@example.com", UserRole.USER, UserStatus.ACTIVE);
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
+    }
+
+    @Test
+    void getAdminBroadcastsIncludesSingleUserPromotional() {
+        UserPrincipal admin = new UserPrincipal(
+                USER_ID, "admin@example.com", UserRole.ADMIN, UserStatus.ACTIVE);
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(admin, null, admin.getAuthorities()));
+        try {
+            Notification single = new Notification();
+            single.setId(NOTIFICATION_ID);
+            single.setCategory(NotificationCategory.PROMOTIONAL);
+            single.setType(NotificationType.PROMOTION);
+            single.setTitle("Private single promo");
+            single.setMessage("Only one user");
+            single.setStatus(NotificationStatus.SCHEDULED);
+            single.setAudience(NotificationAudience.SINGLE_USER);
+            single.setBroadcastId(OTHER_USER_ID);
+
+            when(notificationRepository.findAdminBroadcasts(
+                    eq(NotificationStatus.SCHEDULED), any(Pageable.class)))
+                    .thenReturn(List.of(single));
+
+            PageResponse<com.anush.hamrospace.notification.dto.response.AdminBroadcastResponse> response =
+                    service.getAdminBroadcasts(NotificationStatus.SCHEDULED, new PaginationRequest());
+
+            assertThat(response.getContent()).hasSize(1);
+            assertThat(response.getContent().get(0).title()).isEqualTo("Private single promo");
+        } finally {
+            authenticate(USER_ID);
+        }
     }
 }

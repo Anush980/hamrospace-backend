@@ -192,13 +192,22 @@ public class ListingServiceImpl implements ListingService {
         Map<String, Object> submittedSpecifications = request.specifications() == null
                 ? existingListing.getSpecifications()
                 : request.specifications();
-        Map<String, Object> specifications = metadataValidator.validateAndNormalize(
-                listingType, purpose, submittedSpecifications, keepingExistingType);
+        Map<String, Object> specifications = metadataValidator.validateUpdate(
+                listingType, purpose, submittedSpecifications,
+                keepingExistingType ? existingListing.getSpecifications() : Map.of(),
+                keepingExistingType);
 
+        Set<UUID> existingAmenityIds = existingListing.getAmenities().stream()
+                .map(Amenity::getId).collect(Collectors.toSet());
         Set<UUID> amenityIds = request.amenityIds() == null
-                ? existingListing.getAmenities().stream().map(Amenity::getId).collect(Collectors.toSet())
+                ? existingAmenityIds
                 : request.amenityIds();
-        metadataValidator.validateAmenities(listingType, amenityIds);
+        // Only newly-attached amenities need to be valid right now; amenities already on the
+        // listing stay allowed even if an admin later deactivated/deleted them.
+        Set<UUID> newlyAddedAmenityIds = amenityIds.stream()
+                .filter(id -> !existingAmenityIds.contains(id))
+                .collect(Collectors.toSet());
+        metadataValidator.validateAmenities(listingType, newlyAddedAmenityIds);
 
         listingMapper.updateListing(request, existingListing);
         existingListing.setListingType(listingType);
@@ -206,7 +215,7 @@ public class ListingServiceImpl implements ListingService {
         existingListing.setSpecifications(specifications);
         existingListing.setBookingMode(bookingMode);
         if (request.amenityIds() != null) {
-            existingListing.setAmenities(resolveAmenities(amenityIds));
+            existingListing.setAmenities(resolveAmenities(amenityIds, existingAmenityIds));
         }
         if (request.latitude() != null && request.longitude() != null) {
             existingListing.setCoordinates(spatialUtils.createPoint(request.latitude(), request.longitude()));
@@ -282,16 +291,32 @@ public class ListingServiceImpl implements ListingService {
     }
 
     private Set<Amenity> resolveAmenities(Set<UUID> amenityIds) {
+        return resolveAmenities(amenityIds, Set.of());
+    }
+
+    private Set<Amenity> resolveAmenities(Set<UUID> amenityIds, Set<UUID> grandfatheredIds) {
         if (amenityIds == null || amenityIds.isEmpty()) {
             return new HashSet<>();
         }
 
-        List<Amenity> amenities = amenityRepository.findAllById(amenityIds);
-        if (amenities.size() != amenityIds.size()
-                || amenities.stream().anyMatch(amenity -> !amenity.isActive() || amenity.isDeleted())) {
-            throw new BadRequestException("One or more amenities are invalid or inactive");
+        Map<UUID, Amenity> byId = amenityRepository.findAllById(amenityIds).stream()
+                .collect(Collectors.toMap(Amenity::getId, amenity -> amenity, (a, b) -> a));
+        Set<Amenity> resolved = new HashSet<>();
+        for (UUID id : amenityIds) {
+            Amenity amenity = byId.get(id);
+            boolean invalid = amenity == null || !amenity.isActive() || amenity.isDeleted();
+            if (invalid) {
+                if (grandfatheredIds.contains(id)) {
+                    if (amenity != null) {
+                        resolved.add(amenity);
+                    }
+                    continue;
+                }
+                throw new BadRequestException("One or more amenities are invalid or inactive");
+            }
+            resolved.add(amenity);
         }
-        return new HashSet<>(amenities);
+        return resolved;
     }
 
     private ListingSummaryResponse toSummaryResponse(Listing listing) {

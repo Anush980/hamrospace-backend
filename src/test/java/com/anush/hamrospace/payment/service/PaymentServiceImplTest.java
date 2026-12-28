@@ -31,6 +31,7 @@ import com.anush.hamrospace.booking.entity.Booking;
 import com.anush.hamrospace.booking.enums.BookingFeeStatus;
 import com.anush.hamrospace.booking.enums.BookingStatus;
 import com.anush.hamrospace.booking.repository.BookingRepository;
+import com.anush.hamrospace.booking.service.BookingExpiryService;
 import com.anush.hamrospace.core.exception.http.AccessDeniedException;
 import com.anush.hamrospace.core.exception.http.ConflictException;
 import com.anush.hamrospace.core.security.user.UserPrincipal;
@@ -76,6 +77,8 @@ class PaymentServiceImplTest {
     private PaymentGatewayClient gatewayClient;
     @Mock
     private KhaltiProperties khaltiProperties;
+    @Mock
+    private BookingExpiryService bookingExpiryService;
 
     @InjectMocks
     private PaymentServiceImpl service;
@@ -202,8 +205,7 @@ class PaymentServiceImplTest {
                 .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("expired");
 
-        assertThat(booking.getStatus()).isEqualTo(BookingStatus.EXPIRED);
-        verify(bookingRepository).save(booking);
+        verify(bookingExpiryService).markExpired(BOOKING_ID);
         verify(gatewayRegistry, never()).get(any());
     }
 

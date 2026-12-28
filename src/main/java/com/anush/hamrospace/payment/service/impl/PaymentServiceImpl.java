@@ -13,6 +13,7 @@ import com.anush.hamrospace.booking.entity.Booking;
 import com.anush.hamrospace.booking.enums.BookingFeeStatus;
 import com.anush.hamrospace.booking.enums.BookingStatus;
 import com.anush.hamrospace.booking.repository.BookingRepository;
+import com.anush.hamrospace.booking.service.BookingExpiryService;
 import com.anush.hamrospace.booking.util.BookingFeeBreakdown;
 import com.anush.hamrospace.booking.util.BookingFeeCalculator;
 import com.anush.hamrospace.common.enums.PaymentMethod;
@@ -57,6 +58,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final ApplicationEventPublisher eventPublisher;
     private final KhaltiProperties khaltiProperties;
     private final BookingFeeCalculator feeCalculator;
+    private final BookingExpiryService bookingExpiryService;
 
     @Override
     public PaymentInitiateResponse initiateBookingFeePayment(UUID bookingId, PaymentInitiateRequest request) {
@@ -238,8 +240,9 @@ public class PaymentServiceImpl implements PaymentService {
         if (booking.getStatus() == BookingStatus.ACCEPTED
                 && booking.getPaymentDueAt() != null
                 && booking.getPaymentDueAt().isBefore(Instant.now())) {
-            booking.setStatus(BookingStatus.EXPIRED);
-            bookingRepository.save(booking);
+            // Commit the EXPIRED status in its own transaction; this method's
+            // transaction rolls back when the ConflictException is thrown.
+            bookingExpiryService.markExpired(booking.getId());
             throw new ConflictException("Payment window has expired for this booking");
         }
         if (booking.getBookingFeeStatus() != BookingFeeStatus.PENDING) {

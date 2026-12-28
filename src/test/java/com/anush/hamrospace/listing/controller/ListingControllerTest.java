@@ -187,6 +187,20 @@ class ListingControllerTest {
 
 
     @Test
+    void publicSearchRejectsInvalidSortBy() throws Exception {
+        mockMvc.perform(get("/v1/listings").param("sortBy", "notAField"))
+                .andExpect(status().isBadRequest());
+        verify(service, never()).searchListingsPublic(any(), any());
+    }
+
+    @Test
+    void publicSearchRejectsInvalidSortDirection() throws Exception {
+        mockMvc.perform(get("/v1/listings").param("sortDirection", "SIDEWAYS"))
+                .andExpect(status().isBadRequest());
+        verify(service, never()).searchListingsPublic(any(), any());
+    }
+
+    @Test
     void publicSearchRejectsInvalidRadiusParams() throws Exception {
         mockMvc.perform(get("/v1/listings")
                 .param("latitude", "100")

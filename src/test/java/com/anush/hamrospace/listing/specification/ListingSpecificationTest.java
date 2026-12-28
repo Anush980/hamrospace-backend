@@ -20,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.anush.hamrospace.listing.dto.request.ListingFilterRequest;
 import com.anush.hamrospace.listing.entity.Listing;
+import com.anush.hamrospace.listing.enums.ListingStatus;
 
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Expression;
@@ -91,6 +92,17 @@ class ListingSpecificationTest {
         verify(cb, never()).le(any(), anyDouble());
     }
 
+    @Test
+    void publicSearchExcludesRentedListings() {
+        Root<Listing> root = mock(Root.class);
+        stubPublicSearchPredicates(root);
+
+        ListingSpecification.buildSpecification(null, null)
+                .toPredicate(root, null, cb);
+
+        verify(cb).notEqual(root.get("status"), ListingStatus.RENTED);
+    }
+
     @SuppressWarnings("unchecked")
     private Predicate stubPublicSearchPredicates(Root<Listing> root) {
         Path<Object> deletedAt = mock(Path.class);
@@ -99,9 +111,12 @@ class ListingSpecificationTest {
         when(root.<Object>get("deletedAt")).thenReturn(deletedAt);
         when(root.<Boolean>get("active")).thenReturn(active);
         when(root.<Boolean>get("available")).thenReturn(available);
+        Path<Object> status = mock(Path.class);
+        when(root.<Object>get("status")).thenReturn(status);
         when(cb.isNull(deletedAt)).thenReturn(mock(Predicate.class));
         when(cb.isTrue(active)).thenReturn(mock(Predicate.class));
         when(cb.isTrue(available)).thenReturn(mock(Predicate.class));
+        when(cb.notEqual(status, ListingStatus.RENTED)).thenReturn(mock(Predicate.class));
 
         Predicate combined = mock(Predicate.class);
         when(cb.and(any(Predicate[].class))).thenReturn(combined);

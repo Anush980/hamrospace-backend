@@ -178,6 +178,22 @@ class ReviewServiceImplTest {
         verify(listingRepository, never()).save(any());
     }
 
+    @Test
+    void createReviewRejectsRecreationAfterAdminRemovedPreviousReview() {
+        Listing listing = listing();
+        Booking booking = booking(BookingStatus.COMPLETED, listing);
+        when(bookingRepository.findByIdAndGuestIdAndDeletedAtIsNull(BOOKING_ID, GUEST_ID))
+                .thenReturn(Optional.of(booking));
+        // The admin-removed (soft-deleted) review still occupies the booking.
+        when(reviewRepository.existsByBookingId(BOOKING_ID)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.createReview(validRequest()))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("already exists");
+        verify(reviewRepository, never()).save(any());
+        verify(reviewRepository, never()).existsByBookingIdAndDeletedAtIsNull(BOOKING_ID);
+    }
+
     @ParameterizedTest
     @ValueSource(ints = { 0, 6 })
     void createReviewRejectsRatingOutsideRange(int rating) {

@@ -15,6 +15,7 @@ import com.anush.hamrospace.common.constants.ApiPath;
 import com.anush.hamrospace.common.dto.response.ApiResponse;
 import com.anush.hamrospace.common.dto.response.PageResponse;
 import com.anush.hamrospace.common.pagination.PaginationRequest;
+import com.anush.hamrospace.common.pagination.PaginationUtil;
 import com.anush.hamrospace.listing.dto.request.ListingCreateRequest;
 import com.anush.hamrospace.listing.dto.request.ListingFilterRequest;
 import com.anush.hamrospace.listing.dto.request.ListingUpdateRequest;
@@ -42,6 +43,7 @@ public class ListingController {
     public ApiResponse<PageResponse<ListingSummaryResponse>> getMyListings(
             @Valid ListingFilterRequest filterRequest,
             @Valid PaginationRequest paginationRequest) {
+        PaginationUtil.validate(paginationRequest);
         return ApiResponse.ok("Listings fetched successfully",
                 listingService.getMyListings(filterRequest, paginationRequest));
     }
@@ -84,6 +86,7 @@ public class ListingController {
     public ApiResponse<PageResponse<ListingSummaryResponse>> searchListings(
             @Valid ListingFilterRequest filterRequest,
             @Valid PaginationRequest paginationRequest) {
+        PaginationUtil.validate(paginationRequest);
         return ApiResponse.ok("Listings fetched successfully",
                 listingService.searchListingsPublic(filterRequest, paginationRequest));
     }

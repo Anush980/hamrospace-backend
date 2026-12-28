@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -82,16 +83,9 @@ public class ListingMetadataValidator {
         validatePurpose(listingType, purpose, allowInactive);
 
         Map<String, Object> result = new LinkedHashMap<>();
-        if (submitted == null || submitted.isEmpty()) {
-            return result;
-        }
+        Map<String, ListingTypeSpecification> allowed = allowedLinks(listingType, allowInactive);
 
-        Map<String, ListingTypeSpecification> allowed = new HashMap<>();
-        for (ListingTypeSpecification link : activeLinks(listingType.getId())) {
-            allowed.put(link.getSpecification().getCode(), link);
-        }
-
-        for (Map.Entry<String, Object> entry : submitted.entrySet()) {
+        for (Map.Entry<String, Object> entry : (submitted == null ? Map.<String, Object>of() : submitted).entrySet()) {
             String key = entry.getKey();
             if (key == null || key.isBlank()) {
                 throw new BadRequestException("Specification key must not be blank");
@@ -111,6 +105,81 @@ public class ListingMetadataValidator {
             }
         }
 
+        applyLandAreaNormalization(result);
+        validateRequiredLinks(listingType, result);
+        return result;
+    }
+
+    /**
+     * Validates an update of an existing listing. Saved specifications that are no longer
+     * linked to the listing type (e.g. legacy data from an old schema) are preserved as-is
+     * when unchanged or omitted; adding or changing an unlinked spec is still rejected.
+     */
+    public Map<String, Object> validateUpdate(ListingType listingType, ListingPurpose purpose,
+            Map<String, Object> submitted, Map<String, Object> existing, boolean allowInactive) {
+        validatePurpose(listingType, purpose, allowInactive);
+
+        Map<String, Object> existingMap = existing == null ? Map.of() : existing;
+        Map<String, Object> result = new LinkedHashMap<>();
+        Map<String, ListingTypeSpecification> allowed = allowedLinks(listingType, allowInactive);
+
+        for (Map.Entry<String, Object> entry : (submitted == null ? Map.<String, Object>of() : submitted).entrySet()) {
+            String key = entry.getKey();
+            if (key == null || key.isBlank()) {
+                throw new BadRequestException("Specification key must not be blank");
+            }
+            if (CUSTOM_KEY.equals(key)) {
+                result.put(CUSTOM_KEY, normalizeCustom(entry.getValue()));
+                continue;
+            }
+            ListingTypeSpecification link = allowed.get(key);
+            if (link == null) {
+                if (existingMap.containsKey(key) && sameValue(existingMap.get(key), entry.getValue())) {
+                    result.put(key, existingMap.get(key));
+                    continue;
+                }
+                throw new BadRequestException("Specification '" + key + "' is not allowed for listing type "
+                        + listingType.getCode());
+            }
+            Object normalized = normalizeValue(key, entry.getValue(), link.getSpecification());
+            if (normalized != null) {
+                result.put(key, normalized);
+            }
+        }
+
+        // Never silently delete stored specs the type no longer links to.
+        for (Map.Entry<String, Object> entry : existingMap.entrySet()) {
+            String key = entry.getKey();
+            if (key == null || key.isBlank() || CUSTOM_KEY.equals(key)) {
+                continue;
+            }
+            if (!allowed.containsKey(key) && !result.containsKey(key)) {
+                result.put(key, entry.getValue());
+            }
+        }
+
+        applyLandAreaNormalization(result);
+        validateRequiredLinks(listingType, result);
+        return result;
+    }
+
+    private Map<String, ListingTypeSpecification> allowedLinks(ListingType listingType, boolean allowInactive) {
+        Map<String, ListingTypeSpecification> allowed = new HashMap<>();
+        for (ListingTypeSpecification link : activeLinks(listingType.getId())) {
+            allowed.put(link.getSpecification().getCode(), link);
+        }
+        if (allowInactive) {
+            // Existing listings must stay editable even when an admin later deactivates
+            // a specification that is already stored on the listing.
+            for (ListingTypeSpecification link : typeSpecificationRepository
+                    .findByListingTypeIdAndDeletedAtIsNullOrderByDisplayOrderAsc(listingType.getId())) {
+                allowed.putIfAbsent(link.getSpecification().getCode(), link);
+            }
+        }
+        return allowed;
+    }
+
+    private void applyLandAreaNormalization(Map<String, Object> result) {
         Object landArea = result.get("land_area");
         Object landUnit = result.get("land_unit");
         if (landArea instanceof BigDecimal area && landUnit instanceof String unit) {
@@ -121,7 +190,9 @@ public class ListingMetadataValidator {
             result.put("land_area", area.multiply(factor).setScale(2, RoundingMode.HALF_UP));
             result.put("land_unit", "Sq. Ft.");
         }
+    }
 
+    private void validateRequiredLinks(ListingType listingType, Map<String, Object> result) {
         for (ListingTypeSpecification link : activeLinks(listingType.getId())) {
             if (!link.isRequired()) {
                 continue;
@@ -132,7 +203,20 @@ public class ListingMetadataValidator {
                         + "' is missing");
             }
         }
-        return result;
+    }
+
+    private boolean sameValue(Object a, Object b) {
+        if (Objects.equals(a, b)) {
+            return true;
+        }
+        if (a instanceof Number na && b instanceof Number nb) {
+            try {
+                return new BigDecimal(na.toString()).compareTo(new BigDecimal(nb.toString())) == 0;
+            } catch (NumberFormatException ignored) {
+                return false;
+            }
+        }
+        return false;
     }
 
     public void validateAmenities(ListingType listingType, Set<UUID> amenityIds) {

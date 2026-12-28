@@ -12,6 +12,8 @@ public interface ServiceCategoryRepository extends AbstractRepository<ServiceCat
 
     Optional<ServiceCategory> findByNameIgnoreCaseAndDeletedAtIsNull(String name);
 
+    Optional<ServiceCategory> findByNameIgnoreCase(String name);
+
     List<ServiceCategory> findByDeletedAtIsNullOrderByNameAsc();
 
     List<ServiceCategory> findByActiveTrueAndDeletedAtIsNullOrderByNameAsc();

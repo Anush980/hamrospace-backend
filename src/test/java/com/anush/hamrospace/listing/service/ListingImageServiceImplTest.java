@@ -87,7 +87,7 @@ class ListingImageServiceImplTest {
 
     @Test
     void generatePresignUrlsReturnsUploadAndPublicUrlsForEveryFile() {
-        when(listingRepository.findById(LISTING_ID)).thenReturn(Optional.of(ownedListing()));
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(ownedListing()));
         when(storageService.presignUpload(any(PresignedUploadRequest.class), anyString()))
                 .thenAnswer(invocation -> {
                     PresignedUploadRequest request = invocation.getArgument(0);
@@ -119,7 +119,7 @@ class ListingImageServiceImplTest {
     @Test
     void generatePresignUrlsWithoutBaseUrlReturnsNullPublicUrls() {
         ReflectionTestUtils.setField(service, "publicBaseUrl", "");
-        when(listingRepository.findById(LISTING_ID)).thenReturn(Optional.of(ownedListing()));
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(ownedListing()));
         when(storageService.presignUpload(any(PresignedUploadRequest.class), anyString()))
                 .thenReturn(new PresignedUploadResponse("https://upload.example.com/a.jpg", KEY_A, null, 300));
 
@@ -132,7 +132,7 @@ class ListingImageServiceImplTest {
 
     @Test
     void generatePresignUrlsRejectsMissingListing() {
-        when(listingRepository.findById(LISTING_ID)).thenReturn(Optional.empty());
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.generatePresignUrls(LISTING_ID,
                 presignRequest(new ListingImagePresignRequest.FileItem("a.jpg", "image/jpeg", 1024L))))
@@ -143,7 +143,7 @@ class ListingImageServiceImplTest {
     @Test
     void generatePresignUrlsRejectsNonHost() {
         authenticate(OTHER_USER_ID);
-        when(listingRepository.findById(LISTING_ID)).thenReturn(Optional.of(ownedListing()));
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(ownedListing()));
 
         assertThatThrownBy(() -> service.generatePresignUrls(LISTING_ID,
                 presignRequest(new ListingImagePresignRequest.FileItem("a.jpg", "image/jpeg", 1024L))))
@@ -153,7 +153,7 @@ class ListingImageServiceImplTest {
 
     @Test
     void generatePresignUrlsRejectsEmptyFileList() {
-        when(listingRepository.findById(LISTING_ID)).thenReturn(Optional.of(ownedListing()));
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(ownedListing()));
 
         assertThatThrownBy(() -> service.generatePresignUrls(LISTING_ID, new ListingImagePresignRequest(List.of())))
                 .isInstanceOf(BadRequestException.class)
@@ -163,7 +163,7 @@ class ListingImageServiceImplTest {
 
     @Test
     void generatePresignUrlsRejectsMoreThanTenFiles() {
-        when(listingRepository.findById(LISTING_ID)).thenReturn(Optional.of(ownedListing()));
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(ownedListing()));
         List<ListingImagePresignRequest.FileItem> files = IntStream.range(0, 11)
                 .mapToObj(i -> new ListingImagePresignRequest.FileItem("file" + i + ".jpg", "image/jpeg", 1024L))
                 .toList();
@@ -176,7 +176,7 @@ class ListingImageServiceImplTest {
 
     @Test
     void generatePresignUrlsRejectsFileLargerThanFiveMegabytes() {
-        when(listingRepository.findById(LISTING_ID)).thenReturn(Optional.of(ownedListing()));
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(ownedListing()));
 
         assertThatThrownBy(() -> service.generatePresignUrls(LISTING_ID,
                 presignRequest(new ListingImagePresignRequest.FileItem("big.jpg", "image/jpeg",
@@ -191,7 +191,7 @@ class ListingImageServiceImplTest {
     @Test
     void syncListingImagesChecksStorageBeforeAddingNewImageAndReturnsOrderedGallery() {
         Listing listing = ownedListing(image(KEY_A, 0));
-        when(listingRepository.findById(LISTING_ID)).thenReturn(Optional.of(listing));
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
         when(storageService.objectExists(KEY_B)).thenReturn(true);
 
         ListingImageResponse response = service.syncListingImages(LISTING_ID,
@@ -220,7 +220,7 @@ class ListingImageServiceImplTest {
     @Test
     void syncListingImagesReordersExistingImagesAndRebuildsAltTextAndCover() {
         Listing listing = ownedListing(image(KEY_A, 0), image(KEY_B, 1), image(KEY_C, 2));
-        when(listingRepository.findById(LISTING_ID)).thenReturn(Optional.of(listing));
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
 
         ListingImageResponse response = service.syncListingImages(LISTING_ID,
                 new ListingImageSyncRequest(List.of(KEY_C, KEY_A, KEY_B)));
@@ -250,7 +250,7 @@ class ListingImageServiceImplTest {
     @Test
     void syncListingImagesRemovesOmittedImagesAndDeletesTheirStorageObjects() {
         Listing listing = ownedListing(image(KEY_A, 0), image(KEY_B, 1), image(KEY_C, 2));
-        when(listingRepository.findById(LISTING_ID)).thenReturn(Optional.of(listing));
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
 
         ListingImageResponse response = service.syncListingImages(LISTING_ID,
                 new ListingImageSyncRequest(List.of(KEY_A, KEY_C)));
@@ -271,7 +271,7 @@ class ListingImageServiceImplTest {
     @Test
     void syncListingImagesWithEmptyListRemovesAllImagesAndClearsCover() {
         Listing listing = ownedListing(image(KEY_A, 0), image(KEY_B, 1));
-        when(listingRepository.findById(LISTING_ID)).thenReturn(Optional.of(listing));
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
 
         ListingImageResponse response = service.syncListingImages(LISTING_ID,
                 new ListingImageSyncRequest(List.of()));
@@ -287,7 +287,7 @@ class ListingImageServiceImplTest {
     @Test
     void storageDeletionIsDeferredUntilTransactionCommit() {
         Listing listing = ownedListing(image(KEY_A, 0));
-        when(listingRepository.findById(LISTING_ID)).thenReturn(Optional.of(listing));
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
         TransactionSynchronizationManager.initSynchronization();
 
         service.syncListingImages(LISTING_ID, new ListingImageSyncRequest(List.of()));
@@ -305,7 +305,7 @@ class ListingImageServiceImplTest {
     @Test
     void syncListingImagesRejectsMoreThanTenImages() {
         Listing listing = ownedListing();
-        when(listingRepository.findById(LISTING_ID)).thenReturn(Optional.of(listing));
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
         List<String> keys = IntStream.range(0, 11)
                 .mapToObj(i -> "listings/" + LISTING_ID + "/image-" + i + ".jpg")
                 .toList();
@@ -319,7 +319,7 @@ class ListingImageServiceImplTest {
 
     @Test
     void syncListingImagesRejectsBlankObjectKey() {
-        when(listingRepository.findById(LISTING_ID)).thenReturn(Optional.of(ownedListing()));
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(ownedListing()));
 
         assertThatThrownBy(() -> service.syncListingImages(LISTING_ID,
                 new ListingImageSyncRequest(List.of(KEY_A, "  "))))
@@ -330,7 +330,7 @@ class ListingImageServiceImplTest {
 
     @Test
     void syncListingImagesRejectsDuplicateObjectKeys() {
-        when(listingRepository.findById(LISTING_ID)).thenReturn(Optional.of(ownedListing()));
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(ownedListing()));
 
         assertThatThrownBy(() -> service.syncListingImages(LISTING_ID,
                 new ListingImageSyncRequest(List.of(KEY_A, KEY_A))))
@@ -342,7 +342,7 @@ class ListingImageServiceImplTest {
     @Test
     void syncListingImagesRejectsKeyThatIsNotPresentInStorage() {
         Listing listing = ownedListing();
-        when(listingRepository.findById(LISTING_ID)).thenReturn(Optional.of(listing));
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
         when(storageService.objectExists(KEY_A)).thenReturn(false);
 
         assertThatThrownBy(() -> service.syncListingImages(LISTING_ID,
@@ -355,7 +355,7 @@ class ListingImageServiceImplTest {
 
     @Test
     void syncListingImagesRejectsMissingListing() {
-        when(listingRepository.findById(LISTING_ID)).thenReturn(Optional.empty());
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.syncListingImages(LISTING_ID,
                 new ListingImageSyncRequest(List.of(KEY_A))))
@@ -366,13 +366,63 @@ class ListingImageServiceImplTest {
     @Test
     void syncListingImagesRejectsNonHost() {
         authenticate(OTHER_USER_ID);
-        when(listingRepository.findById(LISTING_ID)).thenReturn(Optional.of(ownedListing()));
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(ownedListing()));
 
         assertThatThrownBy(() -> service.syncListingImages(LISTING_ID,
                 new ListingImageSyncRequest(List.of(KEY_A))))
                 .isInstanceOf(UnauthorizedAccessException.class);
         verify(listingRepository, never()).save(any());
         verify(storageService, never()).objectExists(anyString());
+    }
+
+    @Test
+    void syncListingImagesRejectsObjectKeyFromAnotherListing() {
+        Listing listing = ownedListing();
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
+        String foreignKey = "listings/" + UUID.randomUUID() + "/foreign.jpg";
+
+        assertThatThrownBy(() -> service.syncListingImages(LISTING_ID,
+                new ListingImageSyncRequest(List.of(foreignKey))))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("does not belong to this listing");
+        verify(storageService, never()).objectExists(anyString());
+        verify(listingRepository, never()).save(any());
+    }
+
+    @Test
+    void syncListingImagesRejectsObjectKeyOutsideListingsPrefix() {
+        Listing listing = ownedListing();
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
+        String foreignKey = "users/someone/profile/foreign.jpg";
+
+        assertThatThrownBy(() -> service.syncListingImages(LISTING_ID,
+                new ListingImageSyncRequest(List.of(foreignKey))))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("does not belong to this listing");
+        verify(storageService, never()).objectExists(anyString());
+        verify(listingRepository, never()).save(any());
+    }
+
+    @Test
+    void generatePresignUrlsRejectsSoftDeletedListing() {
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.generatePresignUrls(LISTING_ID, presignRequest(
+                new ListingImagePresignRequest.FileItem("a.jpg", "image/jpeg", 1024L))))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verify(listingRepository, never()).findById(any());
+        verify(storageService, never()).presignUpload(any(), anyString());
+    }
+
+    @Test
+    void syncListingImagesRejectsSoftDeletedListing() {
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.syncListingImages(LISTING_ID,
+                new ListingImageSyncRequest(List.of(KEY_A))))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verify(listingRepository, never()).findById(any());
+        verify(listingRepository, never()).save(any());
     }
 
     // ── deleteObjectsFromStorage ──────────────────────────────────────────────

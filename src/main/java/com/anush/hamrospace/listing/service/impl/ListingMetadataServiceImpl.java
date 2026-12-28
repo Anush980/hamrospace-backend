@@ -22,6 +22,7 @@ import com.anush.hamrospace.common.pagination.PaginationRequest;
 import com.anush.hamrospace.common.pagination.PaginationUtil;
 import com.anush.hamrospace.core.exception.http.AccessDeniedException;
 import com.anush.hamrospace.core.exception.http.BadRequestException;
+import com.anush.hamrospace.core.exception.http.ConflictException;
 import com.anush.hamrospace.core.exception.http.ResourceNotFoundException;
 import com.anush.hamrospace.core.security.util.SecurityUtil;
 import com.anush.hamrospace.listing.dto.request.ListingTypeAmenityRequest;
@@ -41,6 +42,7 @@ import com.anush.hamrospace.listing.entity.ListingTypeSpecification;
 import com.anush.hamrospace.listing.entity.SpecDefinition;
 import com.anush.hamrospace.listing.enums.SpecInputType;
 import com.anush.hamrospace.listing.mapper.ListingMetadataMapper;
+import com.anush.hamrospace.listing.repository.ListingRepository;
 import com.anush.hamrospace.listing.repository.ListingTypeAmenityRepository;
 import com.anush.hamrospace.listing.repository.ListingTypeRepository;
 import com.anush.hamrospace.listing.repository.ListingTypeSpecificationRepository;
@@ -56,6 +58,7 @@ import lombok.RequiredArgsConstructor;
 public class ListingMetadataServiceImpl implements ListingMetadataService {
 
     private final ListingTypeRepository listingTypeRepository;
+    private final ListingRepository listingRepository;
     private final SpecDefinitionRepository specificationRepository;
     private final ListingTypeSpecificationRepository typeSpecificationRepository;
     private final ListingTypeAmenityRepository typeAmenityRepository;
@@ -140,6 +143,14 @@ public class ListingMetadataServiceImpl implements ListingMetadataService {
         requireAdmin();
         SpecDefinition definition = findSpecification(id);
         String code = normalizeSpecCode(request.code());
+        String currentCode = definition.getCode();
+        if (!code.equals(currentCode)) {
+            long usage = listingRepository.countBySpecificationKey(currentCode);
+            if (usage > 0) {
+                throw new ConflictException("Cannot change specification code '" + currentCode + "' because "
+                        + usage + " listing(s) still use it. Update the name or label instead.");
+            }
+        }
         specificationRepository.findByCode(code)
                 .filter(existing -> !existing.getId().equals(id))
                 .ifPresent(existing -> {

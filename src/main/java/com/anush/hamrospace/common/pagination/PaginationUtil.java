@@ -6,6 +6,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 
+import com.anush.hamrospace.core.exception.http.BadRequestException;
+
 import lombok.experimental.UtilityClass;
 
 @UtilityClass
@@ -25,6 +27,22 @@ public class PaginationUtil {
         Sort sort = sort(request.getSortBy(), request.getSortDirection());
 
         return PageRequest.of(page, size, sort);
+    }
+
+    /** Strict validation for endpoints that must reject unsupported sort values with 400. */
+    public void validate(PaginationRequest request) {
+        if (request == null) {
+            return;
+        }
+        String sortBy = request.getSortBy();
+        if (sortBy != null && !sortBy.isBlank() && !ALLOWED_SORT_FIELDS.contains(sortBy)) {
+            throw new BadRequestException("Unsupported sortBy field: " + sortBy);
+        }
+        String direction = request.getSortDirection();
+        if (direction != null && !direction.isBlank()
+                && !"asc".equalsIgnoreCase(direction) && !"desc".equalsIgnoreCase(direction)) {
+            throw new BadRequestException("Unsupported sortDirection: " + direction + " (use asc or desc)");
+        }
     }
 
     public Pageable of(int page, int size) {

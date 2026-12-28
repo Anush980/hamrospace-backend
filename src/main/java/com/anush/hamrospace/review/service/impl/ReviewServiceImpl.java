@@ -64,6 +64,7 @@ public class ReviewServiceImpl implements ReviewService {
         if (listing == null || !request.listingId().equals(listing.getId())) {
             throw new BadRequestException("Booking does not belong to the given listing");
         }
+        // Counts admin-removed (soft-deleted) reviews too: a removed review must not be recreated.
         if (reviewRepository.existsByBookingId(request.bookingId())) {
             throw new ConflictException("A review already exists for this booking");
         }

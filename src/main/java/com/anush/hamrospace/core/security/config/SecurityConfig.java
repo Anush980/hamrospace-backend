@@ -26,6 +26,16 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class SecurityConfig {
 
+    /** Public GET endpoints for home services, including anonymous template listing. */
+    static final String[] PUBLIC_HOME_SERVICE_GET_PATHS = {
+            "/v1/home-services", "/v1/home-services/",
+            "/v1/home-services/categories", "/v1/home-services/categories/",
+            "/v1/home-services/templates", "/v1/home-services/templates/",
+            "/api/v1/home-services", "/api/v1/home-services/",
+            "/api/v1/home-services/categories", "/api/v1/home-services/categories/",
+            "/api/v1/home-services/templates", "/api/v1/home-services/templates/"
+    };
+
     private final JwtAuthFilter jwtAuthFilter;
     private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
 
@@ -39,15 +49,15 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(PublicPaths.PUBLIC_PATHS).permitAll()
-                        // Public listing browse/detail, recommendation feed and amenities. A UUID regex
-                        // is used so that GET /v1/listings/me stays authenticated. The optional query
-                        // suffix keeps paginated/detail requests public.
+                        // Owner listing list stays authenticated.
+                        .requestMatchers(HttpMethod.GET, "/v1/listings/me", "/v1/listings/me/",
+                                "/api/v1/listings/me", "/api/v1/listings/me/").authenticated()
+                        // Public listing browse/detail, recommendation feed and amenities.
+                        // No UUID regex: malformed ids reach MVC and return 400 instead of 401.
                         .requestMatchers(HttpMethod.GET, "/v1/listings", "/v1/listings/",
+                                "/v1/listings/*", "/api/v1/listings/*",
                                 "/v1/recommendations/home", "/v1/recommendations/home/",
                                 "/v1/amenities", "/v1/amenities/").permitAll()
-                        .requestMatchers(new RegexRequestMatcher(
-                                "^(?:/api)?/v1/listings/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?:\\?.*)?$",
-                                "GET")).permitAll()
                         // Allow anonymous device token registration for promo/push (guest devices).
                         .requestMatchers(HttpMethod.POST,
                                 "/v1/notifications/devices", "/v1/notifications/devices/",
@@ -59,15 +69,25 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET,
                                 "/v1/notifications/public", "/v1/notifications/public/",
                                 "/api/v1/notifications/public", "/api/v1/notifications/public/").permitAll()
-                        // Public home services (categories + providers) - no auth.
-                        .requestMatchers(HttpMethod.GET,
-                                "/v1/home-services", "/v1/home-services/",
-                                "/v1/home-services/categories", "/v1/home-services/categories/",
-                                "/api/v1/home-services", "/api/v1/home-services/",
-                                "/api/v1/home-services/categories", "/api/v1/home-services/categories/").permitAll()
+                        // Public home services (categories, templates + providers) - no auth.
+                        .requestMatchers(HttpMethod.GET, PUBLIC_HOME_SERVICE_GET_PATHS).permitAll()
                         .requestMatchers(new RegexRequestMatcher(
                                 "^(?:/api)?/v1/home-services/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?:\\?.*)?$",
                                 "GET")).permitAll()
+                        // Amenity writes are admin-only at the filter chain level so non-admins
+                        // get 403 even when the request body would fail validation.
+                        .requestMatchers(HttpMethod.POST,
+                                ApiPath.VERSION + ApiPath.AMENITY, ApiPath.VERSION + ApiPath.AMENITY + "/",
+                                "/api" + ApiPath.VERSION + ApiPath.AMENITY, "/api" + ApiPath.VERSION + ApiPath.AMENITY + "/")
+                        .hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH,
+                                ApiPath.VERSION + ApiPath.AMENITY + "/**",
+                                "/api" + ApiPath.VERSION + ApiPath.AMENITY + "/**")
+                        .hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE,
+                                ApiPath.VERSION + ApiPath.AMENITY + "/**",
+                                "/api" + ApiPath.VERSION + ApiPath.AMENITY + "/**")
+                        .hasRole("ADMIN")
                         .requestMatchers(ApiPath.VERSION + ApiPath.ADMIN + "/**").hasRole("ADMIN")
                         .requestMatchers(ApiPath.VERSION + "/uploads/**").permitAll()
                         .anyRequest().authenticated())
