@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import com.anush.hamrospace.common.entity.BaseEntity;
+import com.anush.hamrospace.notification.enums.NotificationAudience;
 import com.anush.hamrospace.notification.enums.NotificationCategory;
 import com.anush.hamrospace.notification.enums.NotificationRecurrence;
 import com.anush.hamrospace.notification.enums.NotificationStatus;
@@ -39,6 +40,10 @@ public class Notification extends BaseEntity {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private NotificationCategory category;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private NotificationAudience audience;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 50)

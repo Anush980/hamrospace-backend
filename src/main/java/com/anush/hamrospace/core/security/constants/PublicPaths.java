@@ -30,6 +30,7 @@ public final class PublicPaths {
 
             // Public endpoints
             ApiPath.VERSION + ApiPath.PUBLIC + "/**",
+            ApiPath.VERSION + ApiPath.LISTING_TYPES + "/**",
 
             // Public, read-only review listing for a listing (POST /v1/reviews stays authenticated)
             ApiPath.VERSION + "/reviews/listing/**",

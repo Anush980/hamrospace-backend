@@ -42,3 +42,5 @@ uploads/
 # Local learning docs (do not commit)
 dont/
 docs/
+
+logs/

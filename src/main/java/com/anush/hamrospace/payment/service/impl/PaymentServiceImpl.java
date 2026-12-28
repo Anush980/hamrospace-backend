@@ -13,6 +13,7 @@ import com.anush.hamrospace.booking.entity.Booking;
 import com.anush.hamrospace.booking.enums.BookingFeeStatus;
 import com.anush.hamrospace.booking.enums.BookingStatus;
 import com.anush.hamrospace.booking.repository.BookingRepository;
+import com.anush.hamrospace.booking.service.BookingExpiryService;
 import com.anush.hamrospace.booking.util.BookingFeeBreakdown;
 import com.anush.hamrospace.booking.util.BookingFeeCalculator;
 import com.anush.hamrospace.common.enums.PaymentMethod;
@@ -38,6 +39,8 @@ import com.anush.hamrospace.payment.gateway.PaymentVerificationResult;
 import com.anush.hamrospace.payment.repository.PaymentRepository;
 import com.anush.hamrospace.payment.service.PaymentService;
 
+import com.anush.hamrospace.monitoring.MonitoringMetrics;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -57,6 +60,8 @@ public class PaymentServiceImpl implements PaymentService {
     private final ApplicationEventPublisher eventPublisher;
     private final KhaltiProperties khaltiProperties;
     private final BookingFeeCalculator feeCalculator;
+    private final BookingExpiryService bookingExpiryService;
+    private final MonitoringMetrics monitoringMetrics;
 
     @Override
     public PaymentInitiateResponse initiateBookingFeePayment(UUID bookingId, PaymentInitiateRequest request) {
@@ -192,16 +197,25 @@ public class PaymentServiceImpl implements PaymentService {
 
         Booking booking = payment.getBooking();
         if (booking == null || booking.getDeletedAt() != null) {
+            boolean changed = payment.getStatus() != PaymentTransactionStatus.FAILED;
             payment.setStatus(PaymentTransactionStatus.FAILED);
             payment.setFailureReason("Booking not found for payment");
             paymentRepository.save(payment);
+            if (changed) {
+                monitoringMetrics.paymentResultAfterCommit(false);
+            }
             throw new ResourceNotFoundException("Booking not found for payment");
         }
 
         if (!result.success()) {
-            payment.setStatus(mapFailureStatus(result.status()));
+            PaymentTransactionStatus failureStatus = mapFailureStatus(result.status());
+            boolean changed = payment.getStatus() != failureStatus;
+            payment.setStatus(failureStatus);
             payment.setFailureReason(result.failureReason());
             paymentRepository.save(payment);
+            if (changed) {
+                monitoringMetrics.paymentResultAfterCommit(false);
+            }
             return toVerificationResponse(payment, result.failureReason() == null ? "Payment not completed" : result.failureReason());
         }
 
@@ -223,6 +237,7 @@ public class PaymentServiceImpl implements PaymentService {
         bookingRepository.save(booking);
 
         if (transitionedToSuccess) {
+            monitoringMetrics.paymentResultAfterCommit(true);
             publishPaymentCompletedEvent(payment, booking);
         }
 
@@ -238,8 +253,9 @@ public class PaymentServiceImpl implements PaymentService {
         if (booking.getStatus() == BookingStatus.ACCEPTED
                 && booking.getPaymentDueAt() != null
                 && booking.getPaymentDueAt().isBefore(Instant.now())) {
-            booking.setStatus(BookingStatus.EXPIRED);
-            bookingRepository.save(booking);
+            // Commit the EXPIRED status in its own transaction; this method's
+            // transaction rolls back when the ConflictException is thrown.
+            bookingExpiryService.markExpired(booking.getId());
             throw new ConflictException("Payment window has expired for this booking");
         }
         if (booking.getBookingFeeStatus() != BookingFeeStatus.PENDING) {

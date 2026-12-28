@@ -18,6 +18,9 @@ import com.anush.hamrospace.common.constants.ApiPath;
 import com.anush.hamrospace.common.dto.response.ApiResponse;
 import com.anush.hamrospace.common.dto.response.PageResponse;
 import com.anush.hamrospace.common.pagination.PaginationRequest;
+import com.anush.hamrospace.common.storage.dto.request.PresignedUploadRequest;
+import com.anush.hamrospace.common.storage.dto.response.PresignedUploadResponse;
+import com.anush.hamrospace.homeservice.dto.request.ConfirmHomeServiceImageRequest;
 import com.anush.hamrospace.homeservice.dto.request.HomeServiceRequest;
 import com.anush.hamrospace.homeservice.dto.response.HomeServiceResponse;
 import com.anush.hamrospace.homeservice.dto.response.ServiceCategoryResponse;
@@ -61,10 +64,9 @@ public class HomeServiceController {
             @RequestParam(required = false) Double latitude,
             @RequestParam(required = false) Double longitude,
             @RequestParam(required = false) Double radiusKm,
-            @RequestParam(required = false, defaultValue = "nearest") String sort,
             @Valid PaginationRequest paginationRequest) {
         return ApiResponse.ok("Home services fetched",
-                homeServiceService.searchPublic(categoryId, city, q, latitude, longitude, radiusKm, sort, paginationRequest));
+                homeServiceService.searchPublic(categoryId, city, q, latitude, longitude, radiusKm, paginationRequest));
     }
 
     @GetMapping(ApiPath.ME)
@@ -98,6 +100,30 @@ public class HomeServiceController {
     public ApiResponse<Void> deleteMine(@PathVariable UUID id) {
         homeServiceService.deleteMine(id);
         return ApiResponse.ok("Home service deleted", null);
+    }
+
+    @PostMapping(ApiPath.ID + "/image/presign")
+    @Operation(summary = "Generate presigned URL for a home service image (owner only)")
+    public ApiResponse<PresignedUploadResponse> presignImageUpload(
+            @PathVariable UUID id,
+            @Valid @RequestBody PresignedUploadRequest request) {
+        return ApiResponse.ok("Presigned upload URL generated",
+                homeServiceService.generateImageUploadUrl(id, request));
+    }
+
+    @PostMapping(ApiPath.ID + "/image/confirm")
+    @Operation(summary = "Confirm a home service image upload (owner only)")
+    public ApiResponse<HomeServiceResponse> confirmImageUpload(
+            @PathVariable UUID id,
+            @Valid @RequestBody ConfirmHomeServiceImageRequest request) {
+        return ApiResponse.ok("Home service image uploaded",
+                homeServiceService.confirmImageUpload(id, request.objectKey()));
+    }
+
+    @DeleteMapping(ApiPath.ID + "/image")
+    @Operation(summary = "Remove a home service image (owner only)")
+    public ApiResponse<HomeServiceResponse> removeImage(@PathVariable UUID id) {
+        return ApiResponse.ok("Home service image removed", homeServiceService.removeImage(id));
     }
 
     @GetMapping(ApiPath.ID)

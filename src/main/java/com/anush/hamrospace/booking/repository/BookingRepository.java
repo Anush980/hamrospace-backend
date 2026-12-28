@@ -37,4 +37,6 @@ public interface BookingRepository extends AbstractRepository<Booking> {
 
     @Query("select b from Booking b where b.deletedAt is null and (b.guestRefundStatus in :statuses or b.hostPayoutStatus in :statuses) order by b.updatedAt desc")
     Page<Booking> findSettlements(@Param("statuses") Collection<SettlementStatus> statuses, Pageable pageable);
+
+    long countByStatusAndDeletedAtIsNull(com.anush.hamrospace.booking.enums.BookingStatus status);
 }

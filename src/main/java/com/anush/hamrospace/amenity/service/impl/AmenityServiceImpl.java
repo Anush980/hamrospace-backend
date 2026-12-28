@@ -61,7 +61,7 @@ public class AmenityServiceImpl implements AmenityService {
         Amenity existingAmenity = amenityRepository.findByIdAndDeletedAtIsNull(id)
                 .orElseThrow(() -> new BadRequestException("Amenity not found"));
 
-        if (amenityRepository.existsByName(request.name())) {
+        if (request.name() != null && amenityRepository.existsByNameAndIdNot(request.name(), id)) {
             throw new BadRequestException("Amenity with this name already exists");
         }
 

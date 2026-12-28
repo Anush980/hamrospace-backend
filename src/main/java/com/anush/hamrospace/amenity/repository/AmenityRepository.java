@@ -19,4 +19,6 @@ public interface AmenityRepository extends AbstractRepository<Amenity> {
 
     boolean existsByName(String name);
 
+    boolean existsByNameAndIdNot(String name, java.util.UUID id);
+
 }

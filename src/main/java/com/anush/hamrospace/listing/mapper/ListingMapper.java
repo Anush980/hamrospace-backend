@@ -2,6 +2,7 @@ package com.anush.hamrospace.listing.mapper;
 
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
+import org.mapstruct.MappingTarget;
 import org.mapstruct.NullValuePropertyMappingStrategy;
 
 import com.anush.hamrospace.common.mapper.MapStructMapperHelper;
@@ -14,31 +15,31 @@ import com.anush.hamrospace.listing.dto.response.ListingSummaryResponse;
 import com.anush.hamrospace.listing.entity.Listing;
 import com.anush.hamrospace.listing.entity.ListingImage;
 
-import org.mapstruct.MappingTarget;
-
 @Mapper(componentModel = "spring", uses = { DefaultImageMapper.class,
         MapStructMapperHelper.class }, nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
 public interface ListingMapper {
 
     @Mapping(target = "coverImageUrl", source = "coverImageObjectKey", qualifiedByName = "toListingImageUrl")
-    @Mapping(target = "address", source = "address")
-    @Mapping(target = "area", source = "area")
-    ListingSummaryResponse toSummaryResponse(Listing list);
+    @Mapping(target = "listingType", ignore = true)
+    @Mapping(target = "specifications", ignore = true)
+    ListingSummaryResponse toSummaryResponse(Listing listing);
 
     @Mapping(target = "host.userId", source = "host.id")
     @Mapping(target = "host.fullName", source = "host.profile.fullName")
     @Mapping(target = "host.profileImageUrl", source = "host.profile.profileImageUrl")
     @Mapping(target = "coverImageUrl", source = "coverImageObjectKey", qualifiedByName = "toListingImageUrl")
-    @Mapping(target = "address", source = "address")
-    @Mapping(target = "area", source = "area")
-    @Mapping(target = "latitude", expression = "java(list.getLatitude())")
-    @Mapping(target = "longitude", expression = "java(list.getLongitude())")
-    ListingDetailedResponse toDetailedResponse(Listing list);
+    @Mapping(target = "latitude", expression = "java(listing.getLatitude())")
+    @Mapping(target = "longitude", expression = "java(listing.getLongitude())")
+    @Mapping(target = "listingType", ignore = true)
+    @Mapping(target = "specifications", ignore = true)
+    ListingDetailedResponse toDetailedResponse(Listing listing);
 
     @Mapping(target = "amenities", ignore = true)
+    @Mapping(target = "listingType", ignore = true)
     Listing toEntity(ListingCreateRequest request);
 
     @Mapping(target = "amenities", ignore = true)
+    @Mapping(target = "listingType", ignore = true)
     void updateListing(ListingUpdateRequest request, @MappingTarget Listing listing);
 
     @Mapping(target = "publicUrl", source = "objectKey", qualifiedByName = "toPublicUrl")

@@ -5,7 +5,7 @@ ALTER TABLE profiles
     ADD COLUMN IF NOT EXISTS whatsapp_number VARCHAR(255);
 
 -- 2. Listing negotiable flag
-ALTER TABLE listings
+ALTER TABLE listing
     ADD COLUMN IF NOT EXISTS negotiable BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- 3. Booking negotiation prices
@@ -42,3 +42,20 @@ ALTER TABLE bookings
     ADD COLUMN IF NOT EXISTS owner_name_snapshot VARCHAR(255),
     ADD COLUMN IF NOT EXISTS owner_phone_snapshot VARCHAR(255),
     ADD COLUMN IF NOT EXISTS owner_whatsapp_snapshot VARCHAR(255);
+
+-- 7. Promotional notification audience (exclude SINGLE_USER from public feed)
+ALTER TABLE notifications
+    ADD COLUMN IF NOT EXISTS audience VARCHAR(20);
+
+-- 8. Profile address type (persisted profile preference)
+ALTER TABLE profiles
+    ADD COLUMN IF NOT EXISTS address_type VARCHAR(50);
+
+-- 9. Listing create idempotency (optional Idempotency-Key per host)
+ALTER TABLE listing
+    ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS idempotency_request_hash VARCHAR(64);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_listing_host_idempotency_key
+    ON listing (host_id, idempotency_key)
+    WHERE idempotency_key IS NOT NULL;

@@ -140,6 +140,7 @@ public class ReviewImageServiceImpl implements ReviewImageService {
                 && booking.getStatus() != BookingStatus.COMPLETED) {
             throw new ConflictException("Only checked-in bookings can be reviewed");
         }
+        // Counts admin-removed (soft-deleted) reviews too: image upload is blocked for that booking.
         if (reviewRepository.existsByBookingId(bookingId)) {
             throw new ConflictException("A review already exists for this booking");
         }

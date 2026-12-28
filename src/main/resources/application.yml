@@ -1,10 +1,26 @@
 spring:
   application:
     name: HamroSpace
-  profiles:
-    active: prod
+  security:
+    user:
+      name: ${MONITORING_USERNAME:prometheus}
+      password: ${MONITORING_PASSWORD:}
+  config:
+    import: optional:classpath:seed/initial-data.yml
+  # profiles:
+  #   active: prod
 
 app:
+  seed:
+    base:
+      enabled: false
+    dev:
+      enabled: false
+    overwrite: false
+    admin:
+      email: ${APP_SEED_ADMIN_EMAIL:}
+      password: ${APP_SEED_ADMIN_PASSWORD:}
+      name: ${APP_SEED_ADMIN_NAME:HamroSpace Admin}
   booking:
     # Platform fee kept by app (fixed amount in NPR). Set 0 for free bookings.
     platform-fee: 0
@@ -20,3 +36,24 @@ app:
 
   listing:
     report-alert-threshold: ${LISTING_REPORT_ALERT_THRESHOLD:20}
+  monitoring:
+    username: ${MONITORING_USERNAME:prometheus}
+    password: ${MONITORING_PASSWORD:}
+
+management:
+  server:
+    port: ${MANAGEMENT_PORT:8081}
+    address: ${MANAGEMENT_ADDRESS:127.0.0.1}
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      show-details: never
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+    tags:
+      application: ${spring.application.name}

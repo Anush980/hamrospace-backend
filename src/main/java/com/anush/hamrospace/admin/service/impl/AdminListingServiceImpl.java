@@ -30,7 +30,9 @@ import com.anush.hamrospace.listing.dto.response.ListingSummaryResponse;
 import com.anush.hamrospace.listing.entity.Listing;
 import com.anush.hamrospace.listing.enums.ListingStatus;
 import com.anush.hamrospace.listing.mapper.ListingMapper;
+import com.anush.hamrospace.listing.mapper.ListingMetadataMapper;
 import com.anush.hamrospace.listing.repository.ListingRepository;
+import com.anush.hamrospace.listing.service.ListingMetadataValidator;
 import com.anush.hamrospace.user.enums.UserRole;
 
 import jakarta.persistence.criteria.Predicate;
@@ -43,6 +45,8 @@ public class AdminListingServiceImpl implements AdminListingService {
 
     private final ListingRepository listingRepository;
     private final ListingMapper listingMapper;
+    private final ListingMetadataMapper listingMetadataMapper;
+    private final ListingMetadataValidator metadataValidator;
 
     @Override
     @Transactional(readOnly = true)
@@ -54,7 +58,7 @@ public class AdminListingServiceImpl implements AdminListingService {
         Specification<Listing> spec = buildSpecification(filter);
         Page<Listing> listings = listingRepository.findAll(spec, pageable);
 
-        return PageResponse.from(listings, listingMapper::toSummaryResponse);
+        return PageResponse.from(listings, this::toSummaryResponse);
     }
 
     @Override
@@ -62,7 +66,7 @@ public class AdminListingServiceImpl implements AdminListingService {
     public ListingDetailedResponse getListingById(UUID id) {
         requireAdmin();
 
-        return listingMapper.toDetailedResponse(findListing(id));
+        return toDetailedResponse(findListing(id));
     }
 
     @Override
@@ -100,9 +104,16 @@ public class AdminListingServiceImpl implements AdminListingService {
                 }
                 listing.setStatus(ListingStatus.RENTED);
             }
+            case SOLD -> {
+                if (listing.getStatus() != ListingStatus.ACTIVE) {
+                    throw new ConflictException("Only active listings can be marked as sold");
+                }
+                listing.setStatus(ListingStatus.SOLD);
+                listing.setActive(false);
+            }
         }
 
-        return listingMapper.toDetailedResponse(listingRepository.save(listing));
+        return toDetailedResponse(listingRepository.save(listing));
     }
 
     @Override
@@ -116,7 +127,7 @@ public class AdminListingServiceImpl implements AdminListingService {
         Listing listing = findListing(id);
         listing.setVerified(request.verified());
 
-        return listingMapper.toDetailedResponse(listingRepository.save(listing));
+        return toDetailedResponse(listingRepository.save(listing));
     }
 
     @Override
@@ -130,12 +141,30 @@ public class AdminListingServiceImpl implements AdminListingService {
         Listing listing = findListing(id);
         listing.setActive(request.active());
 
-        return listingMapper.toDetailedResponse(listingRepository.save(listing));
+        return toDetailedResponse(listingRepository.save(listing));
     }
 
     private Listing findListing(UUID id) {
         return listingRepository.findByIdAndDeletedAtIsNull(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
+    }
+
+    private ListingSummaryResponse toSummaryResponse(Listing listing) {
+        ListingSummaryResponse response = listingMapper.toSummaryResponse(listing);
+        if (response == null) {
+            return null;
+        }
+        return response.withMetadata(listingMetadataMapper.toSummaryResponse(listing.getListingType()),
+                metadataValidator.resolve(listing));
+    }
+
+    private ListingDetailedResponse toDetailedResponse(Listing listing) {
+        ListingDetailedResponse response = listingMapper.toDetailedResponse(listing);
+        if (response == null) {
+            return null;
+        }
+        return response.withMetadata(listingMetadataMapper.toSummaryResponse(listing.getListingType()),
+                metadataValidator.resolve(listing));
     }
 
     private Specification<Listing> buildSpecification(AdminListingFilterRequest filter) {

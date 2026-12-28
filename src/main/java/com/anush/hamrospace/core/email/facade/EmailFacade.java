@@ -115,7 +115,7 @@ public class EmailFacade {
                 email,
                 null,
                 "Payment received for your " + appProperties.getName() + " booking",
-                "email/payment/payment-received.html",
+                "payment/payment-received.html",
                 Map.of(
                         "appName", appProperties.getName(),
                         "name", extractFirstName(fullName, email),

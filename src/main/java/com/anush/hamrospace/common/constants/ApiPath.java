@@ -46,6 +46,9 @@ public class ApiPath {
     public static final String BOOKING = "/bookings";
 
     public static final String LISTING= "/listings";
+    public static final String LISTING_TYPES = "/listing-types";
+    public static final String SPECIFICATIONS = "/specifications";
+    public static final String INQUIRY = "/inquiries";
     public static final String RECOMMENDATION = "/recommendations";
     public static final String HOME = "/home";
     public static final String HOME_SERVICES="/home-services";

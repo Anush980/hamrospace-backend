@@ -4,5 +4,6 @@ public enum ListingStatus {
     ACTIVE,
     PENDING,
     RENTED,
+    SOLD,
     REJECTED
 }

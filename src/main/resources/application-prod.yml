@@ -33,6 +33,18 @@ app:
   name: ${APP_NAME:HamroSpace}
   frontend-url: ${APP_FRONTEND_URL}
 
+  seed:
+    base:
+      enabled: ${APP_SEED_BASE_ENABLED:true}
+    dev:
+      # Dev seeding must never run in production.
+      enabled: false
+    overwrite: ${APP_SEED_OVERWRITE:false}
+    admin:
+      email: ${APP_SEED_ADMIN_EMAIL:}
+      password: ${APP_SEED_ADMIN_PASSWORD:}
+      name: ${APP_SEED_ADMIN_NAME:HamroSpace Admin}
+
   booking:
     platform-fee: ${PLATFORM_FEE:0}
     monthly-min-rent: 1000
@@ -111,4 +123,4 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,prometheus

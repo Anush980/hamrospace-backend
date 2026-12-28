@@ -13,6 +13,7 @@ import com.anush.hamrospace.core.exception.base.AppException;
 import com.anush.hamrospace.homeservice.dto.request.ServiceCategoryRequest;
 import com.anush.hamrospace.homeservice.dto.response.ServiceCategoryResponse;
 import com.anush.hamrospace.homeservice.entity.ServiceCategory;
+import com.anush.hamrospace.homeservice.repository.HomeServiceRepository;
 import com.anush.hamrospace.homeservice.repository.ServiceCategoryRepository;
 import com.anush.hamrospace.homeservice.service.ServiceCategoryService;
 
@@ -23,6 +24,7 @@ import lombok.RequiredArgsConstructor;
 public class ServiceCategoryServiceImpl implements ServiceCategoryService {
 
     private final ServiceCategoryRepository repo;
+    private final HomeServiceRepository homeServiceRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -40,8 +42,9 @@ public class ServiceCategoryServiceImpl implements ServiceCategoryService {
     @Transactional
     public ServiceCategoryResponse create(ServiceCategoryRequest request) {
         String name = request.name().trim();
-        repo.findByNameIgnoreCaseAndDeletedAtIsNull(name).ifPresent(c -> {
-            throw new AppException(HttpStatus.CONFLICT, ErrorCodes.CONFLICT_ERROR, "Service category already exists");
+        repo.findByNameIgnoreCase(name).ifPresent(c -> {
+            throw new AppException(HttpStatus.CONFLICT, ErrorCodes.CONFLICT_ERROR,
+                    "Service category already exists (including deleted categories)");
         });
         ServiceCategory c = new ServiceCategory();
         apply(c, request, name);
@@ -54,7 +57,7 @@ public class ServiceCategoryServiceImpl implements ServiceCategoryService {
         ServiceCategory c = repo.findByIdAndDeletedAtIsNull(id)
                 .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, ErrorCodes.RESOURCE_NOT_FOUND, "Service category not found"));
         String name = request.name().trim();
-        repo.findByNameIgnoreCaseAndDeletedAtIsNull(name).ifPresent(existing -> {
+        repo.findByNameIgnoreCase(name).ifPresent(existing -> {
             if (!existing.getId().equals(id)) throw new AppException(HttpStatus.CONFLICT, ErrorCodes.CONFLICT_ERROR, "Service category already exists");
         });
         apply(c, request, name);
@@ -66,6 +69,10 @@ public class ServiceCategoryServiceImpl implements ServiceCategoryService {
     public void delete(UUID id) {
         ServiceCategory c = repo.findByIdAndDeletedAtIsNull(id)
                 .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, ErrorCodes.RESOURCE_NOT_FOUND, "Service category not found"));
+        if (homeServiceRepository.existsByCategoryIdAndDeletedAtIsNull(id)) {
+            throw new AppException(HttpStatus.CONFLICT, ErrorCodes.CONFLICT_ERROR,
+                    "Cannot delete a category that still has service providers");
+        }
         c.softDelete();
         repo.save(c);
     }

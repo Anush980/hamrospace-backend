@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.context.ApplicationEventPublisher;
@@ -44,6 +45,7 @@ import com.anush.hamrospace.core.security.util.SecurityUtil;
 import com.anush.hamrospace.common.enums.PaymentMethod;
 import com.anush.hamrospace.listing.entity.Listing;
 import com.anush.hamrospace.listing.enums.BookingMode;
+import com.anush.hamrospace.listing.enums.ListingPurpose;
 import com.anush.hamrospace.listing.enums.ListingStatus;
 import com.anush.hamrospace.listing.enums.PricingType;
 import com.anush.hamrospace.listing.repository.ListingRepository;
@@ -71,7 +73,7 @@ public class BookingServiceImpl implements BookingService {
             BookingStatus.PENDING, BookingStatus.CONFIRMED, BookingStatus.PAID, BookingStatus.CHECKED_IN);
 
     private static final List<BookingStatus> SECURED_STATUSES = List.of(
-            BookingStatus.ACCEPTED, BookingStatus.PAID, BookingStatus.CHECKED_IN);
+            BookingStatus.ACCEPTED, BookingStatus.CONFIRMED, BookingStatus.PAID, BookingStatus.CHECKED_IN);
 
     private static final List<BookingStatus> HOST_REQUEST_STATUSES = List.of(
             BookingStatus.REQUESTED, BookingStatus.PENDING, BookingStatus.ACCEPTED,
@@ -110,11 +112,16 @@ public class BookingServiceImpl implements BookingService {
         User guest = userRepository.findById(guestId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
-        Listing listing = listingRepository.findByIdAndDeletedAtIsNull(request.listingId())
+        // Lock the listing row so concurrent booking requests for the same listing are serialized.
+        Listing listing = listingRepository.findByIdForUpdate(request.listingId())
                 .orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
 
         if (listing.getHost() != null && guestId.equals(listing.getHost().getId())) {
             throw new BadRequestException("You can't book your own listing");
+        }
+        if (listing.getPurpose() == ListingPurpose.FOR_SALE || listing.getBookingMode() == BookingMode.INQUIRY) {
+            throw new BadRequestException(
+                    "This listing does not accept bookings. Please send an inquiry instead.");
         }
 
         if (bookingRepository.existsByListingIdAndGuestIdAndStatusInAndDeletedAtIsNull(
@@ -122,18 +129,23 @@ public class BookingServiceImpl implements BookingService {
             throw new ConflictException("You already have an active booking for this listing");
         }
 
+        if (bookingRepository.existsByListingIdAndStatusIn(listing.getId(), SECURED_STATUSES)) {
+            throw new ConflictException("Listing is already reserved by another booking");
+        }
+
         PricingType pricingType = supportedPricingType(listing);
         validateListingAvailable(listing, pricingType, request.moveInDate());
 
-        int maxGuests = listing.getMaxGuests() != null ? listing.getMaxGuests() : 1;
+        BigDecimal maxGuests = listing.getSpecificationNumber("max_guests");
         int numberOfGuests = request.numberOfGuests() != null ? request.numberOfGuests() : 1;
-        if (numberOfGuests > maxGuests) {
+        if (maxGuests != null && BigDecimal.valueOf(numberOfGuests).compareTo(maxGuests) > 0) {
             throw new ConflictException("Number of guests exceeds the maximum allowed for this listing");
         }
 
-        int numberOfNights = pricingType == PricingType.PER_NIGHT && request.numberOfNights() != null
-                ? request.numberOfNights()
-                : 1;
+        int numberOfNights = (pricingType == PricingType.PER_NIGHT || pricingType == PricingType.PER_DAY)
+                && request.numberOfNights() != null
+                        ? request.numberOfNights()
+                        : 1;
 
         boolean hasHouseRules = listing.getHouseRules() != null && listing.getHouseRules().stream()
                 .anyMatch(rule -> rule != null && !rule.isBlank());
@@ -292,6 +304,8 @@ public class BookingServiceImpl implements BookingService {
         if (booking.getStatus() != BookingStatus.REQUESTED) {
             throw new ConflictException("Only requested bookings can be accepted");
         }
+        // Serialize concurrent accepts for the same listing.
+        listingRepository.findByIdForUpdate(booking.getListing().getId());
         if (bookingRepository.existsByListingIdAndStatusIn(booking.getListing().getId(), SECURED_STATUSES)) {
             throw new ConflictException("Listing is already reserved by another booking");
         }
@@ -340,6 +354,9 @@ public class BookingServiceImpl implements BookingService {
         }
         if (counterPrice == null || counterPrice.compareTo(BigDecimal.ZERO) <= 0) {
             throw new BadRequestException("Counter price must be greater than zero");
+        }
+        if (booking.getListing() == null || !booking.getListing().isNegotiable()) {
+            throw new BadRequestException("Counter-offers are not allowed for non-negotiable listings");
         }
         booking.setCounterPrice(counterPrice);
         Booking savedBooking = bookingRepository.save(booking);
@@ -924,8 +941,10 @@ public class BookingServiceImpl implements BookingService {
 
     private PricingType supportedPricingType(Listing listing) {
         PricingType pricingType = listing.getPricingType() == null ? PricingType.PER_MONTH : listing.getPricingType();
-        if (pricingType != PricingType.PER_MONTH && pricingType != PricingType.PER_NIGHT) {
-            throw new BadRequestException("Only PER_MONTH and PER_NIGHT listings are supported");
+        if (pricingType != PricingType.PER_MONTH
+                && pricingType != PricingType.PER_NIGHT
+                && pricingType != PricingType.PER_DAY) {
+            throw new BadRequestException("Only PER_MONTH, PER_NIGHT and PER_DAY listings can be booked");
         }
         return pricingType;
     }
@@ -966,10 +985,14 @@ public class BookingServiceImpl implements BookingService {
                         && booking.getBookingFeeStatus() != BookingFeeStatus.NOT_REQUIRED)) {
             return response;
         }
-        UUID reviewId = reviewRepository.findByBookingIdAndDeletedAtIsNull(booking.getId())
+        // A review that an admin removed (soft-deleted) still occupies the booking:
+        // the guest cannot review that booking again.
+        Optional<Review> existingReview = reviewRepository.findByBookingId(booking.getId());
+        UUID reviewId = existingReview
+                .filter(review -> review.getDeletedAt() == null)
                 .map(Review::getId)
                 .orElse(null);
-        boolean canReview = reviewId == null;
+        boolean canReview = existingReview.isEmpty();
         return response.withReviewInfo(canReview, reviewId);
     }
 

@@ -1,0 +1,28 @@
+spring:
+  datasource:
+    url: ${TEST_DATABASE_URL:jdbc:postgresql://localhost:5432/hamrospace_test}
+    username: ${TEST_DATABASE_USERNAME:postgres}
+    password: ${TEST_DATABASE_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+    open-in-view: false
+    defer-datasource-initialization: false
+  sql:
+    init:
+      mode: never
+
+app:
+  seed:
+    base:
+      enabled: false
+    dev:
+      enabled: false
+  push:
+    enabled: false
+
+  payment:
+    khalti:
+      enabled: true

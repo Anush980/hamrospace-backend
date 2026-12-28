@@ -197,12 +197,13 @@ class RecommendationServiceImplTest {
     }
 
     private ListingFilterRequest emptyFilter() {
-        return new ListingFilterRequest(null, null, null, null, null, null, null, null, null, null);
+        return new ListingFilterRequest(null, null, null, null, null, null,
+                null, null, null, null, null, null);
     }
 
     private ListingFilterRequest filter(Double latitude, Double longitude, Double radiusKm) {
         return new ListingFilterRequest(null, null, null, latitude, longitude, radiusKm,
-                null, null, null, null);
+                null, null, null, null, null, null);
     }
 
     private PaginationRequest pagination(int page, int size) {

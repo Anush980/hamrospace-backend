@@ -20,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.anush.hamrospace.listing.dto.request.ListingFilterRequest;
 import com.anush.hamrospace.listing.entity.Listing;
+import com.anush.hamrospace.listing.enums.ListingStatus;
 
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Expression;
@@ -50,7 +51,7 @@ class ListingSpecificationTest {
         when(cb.le(distance, 5000.0d)).thenReturn(radiusPredicate);
 
         ListingFilterRequest filter = new ListingFilterRequest(
-                null, null, null, 27.7, 85.3, 5.0, null, null, null, null);
+                null, null, null, 27.7, 85.3, 5.0, null, null, null, null, null, null);
 
         Predicate result = ListingSpecification.buildSpecification(null, filter, center)
                 .toPredicate(root, null, cb);
@@ -66,7 +67,7 @@ class ListingSpecificationTest {
         Root<Listing> root = mock(Root.class);
         Predicate combined = stubPublicSearchPredicates(root);
         ListingFilterRequest filter = new ListingFilterRequest(
-                null, null, null, 27.7, 85.3, 5.0, null, null, null, null);
+                null, null, null, 27.7, 85.3, 5.0, null, null, null, null, null, null);
 
         Predicate result = ListingSpecification.buildSpecification(null, filter, null)
                 .toPredicate(root, null, cb);
@@ -81,7 +82,7 @@ class ListingSpecificationTest {
         Root<Listing> root = mock(Root.class);
         Predicate combined = stubPublicSearchPredicates(root);
         ListingFilterRequest filter = new ListingFilterRequest(
-                null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null);
 
         Predicate result = ListingSpecification.buildSpecification(null, filter, center())
                 .toPredicate(root, null, cb);
@@ -89,6 +90,17 @@ class ListingSpecificationTest {
         assertThat(result).isSameAs(combined);
         verify(cb, never()).function(anyString(), eq(Double.class), any(), any());
         verify(cb, never()).le(any(), anyDouble());
+    }
+
+    @Test
+    void publicSearchExcludesRentedListings() {
+        Root<Listing> root = mock(Root.class);
+        stubPublicSearchPredicates(root);
+
+        ListingSpecification.buildSpecification(null, null)
+                .toPredicate(root, null, cb);
+
+        verify(cb).notEqual(root.get("status"), ListingStatus.RENTED);
     }
 
     @SuppressWarnings("unchecked")
@@ -99,9 +111,12 @@ class ListingSpecificationTest {
         when(root.<Object>get("deletedAt")).thenReturn(deletedAt);
         when(root.<Boolean>get("active")).thenReturn(active);
         when(root.<Boolean>get("available")).thenReturn(available);
+        Path<Object> status = mock(Path.class);
+        when(root.<Object>get("status")).thenReturn(status);
         when(cb.isNull(deletedAt)).thenReturn(mock(Predicate.class));
         when(cb.isTrue(active)).thenReturn(mock(Predicate.class));
         when(cb.isTrue(available)).thenReturn(mock(Predicate.class));
+        when(cb.notEqual(status, ListingStatus.RENTED)).thenReturn(mock(Predicate.class));
 
         Predicate combined = mock(Predicate.class);
         when(cb.and(any(Predicate[].class))).thenReturn(combined);

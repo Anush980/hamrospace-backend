@@ -21,6 +21,8 @@ public interface ListingService {
 
     ListingDetailedResponse createListing(ListingCreateRequest request);
 
+    ListingDetailedResponse createListing(ListingCreateRequest request, String idempotencyKey);
+
     ListingDetailedResponse updateListing(UUID listingId,ListingUpdateRequest request);
 
     ListingSummaryResponse toggleActiveStatus(UUID listingId);

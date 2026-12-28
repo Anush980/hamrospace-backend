@@ -32,14 +32,15 @@ import com.anush.hamrospace.listing.dto.request.ListingCreateRequest;
 import com.anush.hamrospace.listing.dto.request.ListingFilterRequest;
 import com.anush.hamrospace.listing.dto.request.ListingUpdateRequest;
 import com.anush.hamrospace.listing.dto.response.ListingSummaryResponse;
+import com.anush.hamrospace.listing.enums.BookingMode;
+import com.anush.hamrospace.listing.enums.ListingPurpose;
 import com.anush.hamrospace.listing.enums.PricingType;
-import com.anush.hamrospace.listing.enums.PropertyType;
-import com.anush.hamrospace.listing.enums.RoomType;
 import com.anush.hamrospace.listing.service.ListingService;
 
 class ListingControllerTest {
 
     private static final UUID LISTING_ID = UUID.randomUUID();
+    private static final UUID LISTING_TYPE_ID = UUID.randomUUID();
 
     private ListingService service;
     private final com.anush.hamrospace.listing.service.ListingReportService reportService = org.mockito.Mockito.mock(com.anush.hamrospace.listing.service.ListingReportService.class);
@@ -67,11 +68,15 @@ class ListingControllerTest {
                   "latitude": 27.7,
                   "longitude": 85.3,
                   "pricingType": "PER_MONTH",
-                  "propertyType": "APARTMENT",
-                  "roomType": "ENTIRE_PLACE",
-                  "maxGuests": 4
+                  "bookingMode": "DIRECT",
+                  "listingTypeId": "%s",
+                  "purpose": "FOR_RENT",
+                  "specifications": {
+                    "max_guests": 4,
+                    "room_type": "ENTIRE_PLACE"
+                  }
                 }
-                """;
+                """.formatted(LISTING_TYPE_ID);
 
         mockMvc.perform(post("/v1/listings/create")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -80,13 +85,45 @@ class ListingControllerTest {
                 .andExpect(jsonPath("$.success").value(true));
 
         ArgumentCaptor<ListingCreateRequest> captor = ArgumentCaptor.forClass(ListingCreateRequest.class);
-        verify(service).createListing(captor.capture());
+        verify(service).createListing(captor.capture(), org.mockito.ArgumentMatchers.isNull());
         assertThat(captor.getValue().title()).isEqualTo("Sunny Apartment");
         assertThat(captor.getValue().rent()).isEqualByComparingTo("1500.00");
         assertThat(captor.getValue().pricingType()).isEqualTo(PricingType.PER_MONTH);
-        assertThat(captor.getValue().propertyType()).isEqualTo(PropertyType.APARTMENT);
-        assertThat(captor.getValue().roomType()).isEqualTo(RoomType.ENTIRE_PLACE);
-        assertThat(captor.getValue().maxGuests()).isEqualTo(4);
+        assertThat(captor.getValue().bookingMode()).isEqualTo(BookingMode.DIRECT);
+        assertThat(captor.getValue().listingTypeId()).isEqualTo(LISTING_TYPE_ID);
+        assertThat(captor.getValue().purpose()).isEqualTo(ListingPurpose.FOR_RENT);
+        assertThat(captor.getValue().specifications()).containsEntry("max_guests", 4)
+                .containsEntry("room_type", "ENTIRE_PLACE");
+    }
+
+
+    @Test
+    void createListingForwardsOptionalIdempotencyKeyHeader() throws Exception {
+        String body = """
+                {
+                  "title": "Sunny Apartment",
+                  "description": "A bright flat near the park",
+                  "rent": 1500.00,
+                  "address": "Kathmandu",
+                  "latitude": 27.7,
+                  "longitude": 85.3,
+                  "pricingType": "PER_MONTH",
+                  "bookingMode": "DIRECT",
+                  "listingTypeId": "%s",
+                  "purpose": "FOR_RENT",
+                  "specifications": {}
+                }
+                """.formatted(LISTING_TYPE_ID);
+
+        mockMvc.perform(post("/v1/listings/create")
+                .header("Idempotency-Key", "draft-key-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<ListingCreateRequest> captor = ArgumentCaptor.forClass(ListingCreateRequest.class);
+        verify(service).createListing(captor.capture(), org.mockito.ArgumentMatchers.eq("draft-key-1"));
+        assertThat(captor.getValue().title()).isEqualTo("Sunny Apartment");
     }
 
     @Test
@@ -99,10 +136,11 @@ class ListingControllerTest {
                   "latitude": 27.7,
                   "longitude": 85.3,
                   "pricingType": "PER_MONTH",
-                  "propertyType": "APARTMENT",
-                  "roomType": "ENTIRE_PLACE"
+                  "listingTypeId": "%s",
+                  "purpose": "FOR_RENT",
+                  "specifications": {}
                 }
-                """;
+                """.formatted(LISTING_TYPE_ID);
 
         mockMvc.perform(post("/v1/listings/create")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -179,6 +217,20 @@ class ListingControllerTest {
 
 
     @Test
+    void publicSearchRejectsInvalidSortBy() throws Exception {
+        mockMvc.perform(get("/v1/listings").param("sortBy", "notAField"))
+                .andExpect(status().isBadRequest());
+        verify(service, never()).searchListingsPublic(any(), any());
+    }
+
+    @Test
+    void publicSearchRejectsInvalidSortDirection() throws Exception {
+        mockMvc.perform(get("/v1/listings").param("sortDirection", "SIDEWAYS"))
+                .andExpect(status().isBadRequest());
+        verify(service, never()).searchListingsPublic(any(), any());
+    }
+
+    @Test
     void publicSearchRejectsInvalidRadiusParams() throws Exception {
         mockMvc.perform(get("/v1/listings")
                 .param("latitude", "100")
@@ -225,9 +277,9 @@ class ListingControllerTest {
     private static ListingSummaryResponse summary() {
         return new ListingSummaryResponse(
                 LISTING_ID, "Sunny Apartment", "sunny-apartment-abcd1234", "Great view",
-                new BigDecimal("1500.00"), PricingType.PER_MONTH, "Kathmandu",
-                PropertyType.APARTMENT, RoomType.ENTIRE_PLACE, false, true,
-                BigDecimal.ZERO, 0, null, null);
+                new BigDecimal("1500.00"), PricingType.PER_MONTH, BookingMode.DIRECT,
+                ListingPurpose.FOR_RENT, null, List.of(), "Kathmandu", null, false, true,
+                BigDecimal.ZERO, 0, null, null, false, false, null);
     }
 
     private static PageResponse<ListingSummaryResponse> emptyPage() {

@@ -55,18 +55,26 @@ public class PaymentController {
         String redirectBase = appProperties.getFrontendUrl() + "/payments/result";
         try {
             PaymentVerificationResponse response = paymentService.handleKhaltiCallback(pidx);
-            String redirectUrl = redirectBase
-                    + "?paymentId=" + response.paymentId()
-                    + "&bookingId=" + response.bookingId()
-                    + "&status=" + response.status().name();
-            return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(redirectUrl)).build();
+            URI redirectUri = org.springframework.web.util.UriComponentsBuilder.fromUriString(redirectBase)
+                    .queryParam("paymentId", response.paymentId())
+                    .queryParam("bookingId", response.bookingId())
+                    .queryParam("status", response.status().name())
+                    .encode()
+                    .build()
+                    .toUri();
+            return ResponseEntity.status(HttpStatus.FOUND).location(redirectUri).build();
         } catch (Exception ex) {
             log.warn("Khalti callback verification failed for pidx={}", pidx, ex);
-            String redirectUrl = redirectBase
-                    + "?status=FAILED"
-                    + (pidx == null ? "" : "&pidx=" + pidx)
-                    + (purchaseOrderId == null ? "" : "&purchaseOrderId=" + purchaseOrderId);
-            return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(redirectUrl)).build();
+            org.springframework.web.util.UriComponentsBuilder builder =
+                    org.springframework.web.util.UriComponentsBuilder.fromUriString(redirectBase)
+                            .queryParam("status", "FAILED");
+            if (pidx != null) {
+                builder.queryParam("pidx", pidx);
+            }
+            if (purchaseOrderId != null) {
+                builder.queryParam("purchaseOrderId", purchaseOrderId);
+            }
+            return ResponseEntity.status(HttpStatus.FOUND).location(builder.encode().build().toUri()).build();
         }
     }
 }

@@ -22,6 +22,7 @@ import com.anush.hamrospace.notification.dto.response.AdminBroadcastResponse;
 import com.anush.hamrospace.notification.dto.response.NotificationResponse;
 import com.anush.hamrospace.notification.dto.response.UnreadCountResponse;
 import com.anush.hamrospace.notification.entity.Notification;
+import com.anush.hamrospace.notification.enums.NotificationAudience;
 import com.anush.hamrospace.notification.enums.NotificationCategory;
 import com.anush.hamrospace.notification.enums.NotificationRecurrence;
 import com.anush.hamrospace.notification.enums.NotificationStatus;
@@ -132,11 +133,15 @@ public class NotificationServiceImpl implements NotificationService {
         Instant sentAt = schedule ? null : now;
         UUID broadcastId = UUID.randomUUID();
 
+        NotificationAudience audience = request.audience() == PromotionalNotificationRequest.Audience.SINGLE_USER
+                ? NotificationAudience.SINGLE_USER
+                : NotificationAudience.ALL_USERS;
         List<Notification> notifications = buildBroadcastBatch(
                 recipients,
                 request.type(),
                 request.title().trim(),
                 request.message().trim(),
+                audience,
                 scheduledAt,
                 sentAt,
                 status,
@@ -158,6 +163,7 @@ public class NotificationServiceImpl implements NotificationService {
                         request.type(),
                         request.title().trim(),
                         request.message().trim(),
+                        audience,
                         nextAt,
                         null,
                         NotificationStatus.SCHEDULED,
@@ -183,6 +189,9 @@ public class NotificationServiceImpl implements NotificationService {
         List<Notification> rows = notificationRepository.findPublicPromotional(PageRequest.of(0, fetchSize));
         java.util.LinkedHashMap<String, Notification> deduped = new java.util.LinkedHashMap<>();
         for (Notification n : rows) {
+            if (n.getAudience() == NotificationAudience.SINGLE_USER) {
+                continue;
+            }
             String key = n.getBroadcastId() != null
                     ? "b:" + n.getBroadcastId()
                     : "f:" + n.getType() + "|" + n.getTitle() + "|" + n.getMessage() + "|" + n.getSentAt();
@@ -255,6 +264,8 @@ public class NotificationServiceImpl implements NotificationService {
         int fetchSize = Math.min(Math.max((page + 1) * size * 15, 100), 1000);
         List<Notification> rows = notificationRepository.findAdminBroadcasts(status, PageRequest.of(0, fetchSize));
 
+        // Admins must see every broadcast they created, including SINGLE_USER promos.
+        // Only the public feed filters SINGLE_USER audiences out.
         java.util.LinkedHashMap<String, List<Notification>> grouped = new java.util.LinkedHashMap<>();
         for (Notification n : rows) {
             String key = n.getBroadcastId() != null
@@ -332,6 +343,7 @@ public class NotificationServiceImpl implements NotificationService {
                     head.getType(),
                     head.getTitle(),
                     head.getMessage(),
+                    head.getAudience() != null ? head.getAudience() : NotificationAudience.ALL_USERS,
                     nextAt,
                     null,
                     NotificationStatus.SCHEDULED,
@@ -346,6 +358,7 @@ public class NotificationServiceImpl implements NotificationService {
             NotificationType type,
             String title,
             String message,
+            NotificationAudience audience,
             Instant scheduledAt,
             Instant sentAt,
             NotificationStatus status,
@@ -355,6 +368,7 @@ public class NotificationServiceImpl implements NotificationService {
             Notification notification = new Notification();
             notification.setRecipient(recipient);
             notification.setCategory(NotificationCategory.PROMOTIONAL);
+            notification.setAudience(audience);
             notification.setType(type);
             notification.setTitle(title);
             notification.setMessage(message);

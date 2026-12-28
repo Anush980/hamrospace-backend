@@ -44,7 +44,9 @@ import com.anush.hamrospace.listing.dto.response.ListingSummaryResponse;
 import com.anush.hamrospace.listing.entity.Listing;
 import com.anush.hamrospace.listing.enums.ListingStatus;
 import com.anush.hamrospace.listing.mapper.ListingMapper;
+import com.anush.hamrospace.listing.mapper.ListingMetadataMapper;
 import com.anush.hamrospace.listing.repository.ListingRepository;
+import com.anush.hamrospace.listing.service.ListingMetadataValidator;
 import com.anush.hamrospace.user.enums.UserRole;
 import com.anush.hamrospace.user.enums.UserStatus;
 
@@ -59,6 +61,10 @@ class AdminListingServiceImplTest {
     private ListingRepository listingRepository;
     @Mock
     private ListingMapper listingMapper;
+    @Mock
+    private ListingMetadataMapper listingMetadataMapper;
+    @Mock
+    private ListingMetadataValidator metadataValidator;
 
     @InjectMocks
     private AdminListingServiceImpl service;
@@ -104,6 +110,7 @@ class AdminListingServiceImplTest {
         Pageable pageable = PaginationUtil.of(paginationRequest);
         Listing listing = pendingListing();
         ListingSummaryResponse summary = mock(ListingSummaryResponse.class);
+        when(summary.withMetadata(any(), any())).thenReturn(summary);
         when(listingRepository.findAll(any(Specification.class), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(listing), pageable, 1));
         when(listingMapper.toSummaryResponse(listing)).thenReturn(summary);
@@ -119,6 +126,7 @@ class AdminListingServiceImplTest {
     void getListingByIdMapsExistingListing() {
         Listing listing = pendingListing();
         ListingDetailedResponse expected = mock(ListingDetailedResponse.class);
+        when(expected.withMetadata(any(), any())).thenReturn(expected);
         when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
         when(listingMapper.toDetailedResponse(listing)).thenReturn(expected);
 
@@ -141,6 +149,7 @@ class AdminListingServiceImplTest {
         listing.setActive(false);
         listing.setRejectionReason("Bad address");
         ListingDetailedResponse expected = mock(ListingDetailedResponse.class);
+        when(expected.withMetadata(any(), any())).thenReturn(expected);
         when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
         saveReturnsArgument();
         when(listingMapper.toDetailedResponse(listing)).thenReturn(expected);
@@ -170,6 +179,7 @@ class AdminListingServiceImplTest {
     void updateStatusToRejectedWithReasonDeactivatesListing() {
         Listing listing = pendingListing();
         ListingDetailedResponse expected = mock(ListingDetailedResponse.class);
+        when(expected.withMetadata(any(), any())).thenReturn(expected);
         when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
         saveReturnsArgument();
         when(listingMapper.toDetailedResponse(listing)).thenReturn(expected);

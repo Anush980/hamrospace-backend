@@ -21,6 +21,7 @@ import com.anush.hamrospace.core.security.util.SecurityUtil;
 import com.anush.hamrospace.review.dto.response.ReviewResponse;
 import com.anush.hamrospace.review.entity.Review;
 import com.anush.hamrospace.review.repository.ReviewRepository;
+import com.anush.hamrospace.review.service.ReviewImageService;
 import com.anush.hamrospace.review.service.ReviewService;
 import com.anush.hamrospace.user.entity.Profile;
 import com.anush.hamrospace.user.entity.User;
@@ -35,6 +36,7 @@ public class AdminReviewServiceImpl implements AdminReviewService {
 
     private final ReviewRepository reviewRepository;
     private final ReviewService reviewService;
+    private final ReviewImageService reviewImageService;
 
     @Override
     @Transactional(readOnly = true)
@@ -107,6 +109,7 @@ public class AdminReviewServiceImpl implements AdminReviewService {
                 review.getRating(),
                 review.getComment(),
                 review.isHidden(),
+                reviewImageService.toPublicUrls(review),
                 review.getCreatedAt());
     }
 

@@ -109,10 +109,14 @@ public class ListingImageServiceImpl implements ListingImageService {
             throw new BadRequestException("A listing cannot have more than " + MAX_LISTING_IMAGE_COUNT + " images.");
         }
 
+        String listingPrefix = "listings/" + listing.getId() + "/";
         Set<String> seenKeys = new HashSet<>();
         for (String key : keys) {
             if (key == null || key.isBlank()) {
                 throw new BadRequestException("Object key must not be blank.");
+            }
+            if (!key.startsWith(listingPrefix)) {
+                throw new BadRequestException("Object key does not belong to this listing: " + key);
             }
             if (!seenKeys.add(key)) {
                 throw new BadRequestException("Duplicate object key in gallery sync request: " + key);
@@ -179,7 +183,7 @@ public class ListingImageServiceImpl implements ListingImageService {
     }
 
     private Listing getHostedListingOrThrow(UUID listingId) {
-        Listing listing = listingRepository.findById(listingId)
+        Listing listing = listingRepository.findByIdAndDeletedAtIsNull(listingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Listing not found with id: " + listingId));
 
         UUID currentUserId = SecurityUtil.getCurrentUserId();

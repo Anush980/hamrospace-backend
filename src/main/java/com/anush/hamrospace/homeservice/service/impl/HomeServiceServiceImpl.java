@@ -1,40 +1,45 @@
 package com.anush.hamrospace.homeservice.service.impl;
 
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
+import org.locationtech.jts.geom.Point;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.anush.hamrospace.common.dto.response.PageResponse;
-import org.springframework.http.HttpStatus;
-
+import com.anush.hamrospace.common.pagination.PaginationRequest;
+import com.anush.hamrospace.common.storage.dto.request.PresignedUploadRequest;
+import com.anush.hamrospace.common.storage.dto.response.PresignedUploadResponse;
+import com.anush.hamrospace.common.storage.service.PresignStorageService;
+import com.anush.hamrospace.common.storage.service.StorageService;
+import com.anush.hamrospace.common.storage.util.StoragePathBuilder;
 import com.anush.hamrospace.core.exception.ErrorCodes;
 import com.anush.hamrospace.core.exception.base.AppException;
-import com.anush.hamrospace.common.pagination.PaginationRequest;
+import com.anush.hamrospace.core.exception.http.BadRequestException;
+import com.anush.hamrospace.core.security.util.SecurityUtil;
 import com.anush.hamrospace.homeservice.dto.request.HomeServiceRequest;
 import com.anush.hamrospace.homeservice.dto.response.HomeServiceResponse;
 import com.anush.hamrospace.homeservice.entity.HomeService;
+import com.anush.hamrospace.homeservice.entity.HomeServiceStatus;
 import com.anush.hamrospace.homeservice.entity.ServiceCategory;
 import com.anush.hamrospace.homeservice.repository.HomeServiceRepository;
 import com.anush.hamrospace.homeservice.repository.ServiceCategoryRepository;
 import com.anush.hamrospace.homeservice.service.HomeServiceService;
-import com.anush.hamrospace.homeservice.entity.HomeServiceStatus;
 import com.anush.hamrospace.homeservice.specification.HomeServiceSpecification;
 import com.anush.hamrospace.listing.util.SpatialUtils;
 import com.anush.hamrospace.notification.enums.NotificationType;
 import com.anush.hamrospace.notification.service.NotificationService;
-import com.anush.hamrospace.recommendation.algorithm.GeoDistance;
 import com.anush.hamrospace.user.repository.UserRepository;
-import com.anush.hamrospace.core.security.util.SecurityUtil;
-import org.springframework.security.access.AccessDeniedException;
-import org.locationtech.jts.geom.Point;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.jpa.domain.Specification;
-import java.util.Comparator;
-import java.util.List;
 
 import lombok.RequiredArgsConstructor;
 
@@ -49,11 +54,14 @@ public class HomeServiceServiceImpl implements HomeServiceService {
     private final SpatialUtils spatialUtils;
     private final UserRepository userRepository;
     private final NotificationService notificationService;
+    private final StorageService storageService;
+    private final PresignStorageService presignStorageService;
+    private final StoragePathBuilder storagePathBuilder;
 
     @Override
     @Transactional(readOnly = true)
     public PageResponse<HomeServiceResponse> searchPublic(UUID categoryId, String city, String q,
-            Double lat, Double lng, Double radiusKm, String sort, PaginationRequest pagination) {
+            Double lat, Double lng, Double radiusKm, PaginationRequest pagination) {
         Pageable pageable = toPageable(pagination);
         Point centerPoint = (lat != null && lng != null) ? spatialUtils.createPoint(lat, lng) : null;
         Double effectiveRadiusKm = (radiusKm != null && radiusKm > 0) ? radiusKm : null;
@@ -61,44 +69,11 @@ public class HomeServiceServiceImpl implements HomeServiceService {
         Specification<HomeService> spec = HomeServiceSpecification.buildPublicSpecification(
                 categoryId, blankToNull(city), blankToNull(q), centerPoint, effectiveRadiusKm);
 
-        // Same approach as listing nearest/best-match: filter via Specification, then sort/page in Java.
-        List<HomeService> matches = repo.findAll(spec);
-
-        String sortKey = sort == null ? "nearest" : sort.trim().toLowerCase();
-        Comparator<HomeService> comparator = switch (sortKey) {
-            case "price_asc" -> Comparator
-                    .comparing(HomeService::getServiceCharge, Comparator.nullsLast(java.math.BigDecimal::compareTo))
-                    .thenComparing(HomeService::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder()));
-            case "price_desc" -> Comparator
-                    .comparing(HomeService::getServiceCharge, Comparator.nullsLast(java.math.BigDecimal::compareTo)).reversed()
-                    .thenComparing(HomeService::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder()));
-            default -> {
-                if (centerPoint != null) {
-                    yield Comparator
-                            .comparing((HomeService hs) -> distanceKm(centerPoint, hs), Comparator.nullsLast(Double::compareTo))
-                            .thenComparing(HomeService::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
-                            .thenComparing(HomeService::getId);
-                }
-                yield Comparator
-                        .comparing(HomeService::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
-                        .thenComparing(HomeService::getId);
-            }
-        };
-        matches.sort(comparator);
-
-        int from = (int) Math.min(pageable.getOffset(), matches.size());
-        int to = Math.min(from + pageable.getPageSize(), matches.size());
-        List<HomeServiceResponse> content = matches.subList(from, to).stream()
-                .map(hs -> toResponse(hs, lat, lng))
-                .toList();
-
-        Page<HomeServiceResponse> page = new PageImpl<>(content, pageable, matches.size());
-        return PageResponse.from(page);
-    }
-
-    private Double distanceKm(Point centerPoint, HomeService hs) {
-        if (centerPoint == null || hs.getLocation() == null) return null;
-        return GeoDistance.km(hs.getLocation(), centerPoint);
+        // Filtering, radius and nearest-first ordering are applied by PostGIS in the
+        // database. No Java-side sorting or distance calculation is performed here.
+        Page<HomeService> page = repo.findAll(spec, pageable);
+        Map<UUID, Double> distances = loadDistances(page.getContent(), lat, lng);
+        return PageResponse.from(page.map(hs -> toResponse(hs, distances.get(hs.getId()))));
     }
 
     @Override
@@ -113,9 +88,9 @@ public class HomeServiceServiceImpl implements HomeServiceService {
         Pageable pageable = toPageable(pagination);
         // keep admin list stable (newest first)
         pageable = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
-                org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "createdAt"));
+                Sort.by(Sort.Direction.DESC, "createdAt"));
         Page<HomeService> page = repo.findAll(spec, pageable);
-        return PageResponse.from(page, hs -> toResponse(hs, null, null));
+        return PageResponse.from(page, hs -> toResponse(hs, null));
     }
 
     @Override
@@ -123,11 +98,13 @@ public class HomeServiceServiceImpl implements HomeServiceService {
     public HomeServiceResponse getPublicById(UUID id, Double lat, Double lng) {
         HomeService hs = repo.findByIdAndDeletedAtIsNull(id)
                 .filter(HomeService::isActive)
+                .filter(service -> service.getApprovalStatus() == HomeServiceStatus.APPROVED)
                 .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, ErrorCodes.RESOURCE_NOT_FOUND, "Home service not found"));
         if (hs.getCategory() == null || !hs.getCategory().isActive() || hs.getCategory().getDeletedAt() != null) {
             throw new AppException(HttpStatus.NOT_FOUND, ErrorCodes.RESOURCE_NOT_FOUND, "Home service not found");
         }
-        return toResponse(hs, lat, lng);
+        Map<UUID, Double> distances = loadDistances(List.of(hs), lat, lng);
+        return toResponse(hs, distances.get(hs.getId()));
     }
 
     @Override
@@ -138,7 +115,7 @@ public class HomeServiceServiceImpl implements HomeServiceService {
         HomeService hs = new HomeService();
         apply(hs, request, category);
         hs.setApprovalStatus(HomeServiceStatus.APPROVED);
-        return toResponse(repo.save(hs), null, null);
+        return toResponse(repo.save(hs), null);
     }
 
     @Override
@@ -151,7 +128,7 @@ public class HomeServiceServiceImpl implements HomeServiceService {
         apply(hs, request, category);
         hs.setApprovalStatus(HomeServiceStatus.PENDING);
         hs.setOwner(userRepository.getReferenceById(userId));
-        return toResponse(repo.save(hs), null, null);
+        return toResponse(repo.save(hs), null);
     }
 
     @Override
@@ -165,7 +142,7 @@ public class HomeServiceServiceImpl implements HomeServiceService {
             hs.setApprovalStatus(HomeServiceStatus.PENDING);
             hs.setRejectionReason(null);
         }
-        return toResponse(repo.save(hs), null, null);
+        return toResponse(repo.save(hs), null);
     }
 
     @Override
@@ -173,7 +150,7 @@ public class HomeServiceServiceImpl implements HomeServiceService {
     public HomeServiceResponse toggleActiveMine(UUID id) {
         HomeService hs = findOwnedMine(id);
         hs.setActive(!hs.isActive());
-        return toResponse(repo.save(hs), null, null);
+        return toResponse(repo.save(hs), null);
     }
 
     @Override
@@ -184,23 +161,13 @@ public class HomeServiceServiceImpl implements HomeServiceService {
         repo.save(hs);
     }
 
-    private HomeService findOwnedMine(UUID id) {
-        UUID userId = SecurityUtil.getCurrentUserId();
-        HomeService hs = repo.findByIdAndDeletedAtIsNull(id)
-                .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, ErrorCodes.RESOURCE_NOT_FOUND, "Home service not found"));
-        if (hs.getOwner() == null || !userId.equals(hs.getOwner().getId())) {
-            throw new AccessDeniedException("You can only manage your own home services");
-        }
-        return hs;
-    }
-
     @Override
     @Transactional(readOnly = true)
     public PageResponse<HomeServiceResponse> myServices(PaginationRequest pagination) {
         UUID userId = SecurityUtil.getCurrentUserId();
         Pageable pageable = toPageable(pagination);
         Page<HomeService> page = repo.findMine(userId, pageable);
-        return PageResponse.from(page, hs -> toResponse(hs, null, null));
+        return PageResponse.from(page, hs -> toResponse(hs, null));
     }
 
     @Override
@@ -241,7 +208,7 @@ public class HomeServiceServiceImpl implements HomeServiceService {
                     "HOME_SERVICE",
                     saved.getId());
         }
-        return toResponse(saved, null, null);
+        return toResponse(saved, null);
     }
 
     @Override
@@ -252,7 +219,7 @@ public class HomeServiceServiceImpl implements HomeServiceService {
         ServiceCategory category = categoryRepo.findByIdAndDeletedAtIsNull(request.categoryId())
                 .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, ErrorCodes.RESOURCE_NOT_FOUND, "Service category not found"));
         apply(hs, request, category);
-        return toResponse(repo.save(hs), null, null);
+        return toResponse(repo.save(hs), null);
     }
 
     @Override
@@ -262,6 +229,78 @@ public class HomeServiceServiceImpl implements HomeServiceService {
                 .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, ErrorCodes.RESOURCE_NOT_FOUND, "Home service not found"));
         hs.softDelete();
         repo.save(hs);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PresignedUploadResponse generateImageUploadUrl(UUID id, PresignedUploadRequest request) {
+        HomeService hs = findOwnedMine(id);
+        String folderPrefix = storagePathBuilder.homeServiceImagePath(hs.getId());
+        return presignStorageService.presignUpload(request, folderPrefix);
+    }
+
+    @Override
+    @Transactional
+    public HomeServiceResponse confirmImageUpload(UUID id, String objectKey) {
+        HomeService hs = findOwnedMine(id);
+        if (!isOwnedImageKey(hs, objectKey)) {
+            throw new BadRequestException("Invalid object key for this home service image");
+        }
+        if (!presignStorageService.objectExists(objectKey)) {
+            throw new BadRequestException("Uploaded file not found in storage");
+        }
+
+        String oldKey = hs.getPhotoUrl();
+        hs.setPhotoUrl(objectKey);
+        HomeService saved = repo.save(hs);
+
+        if (oldKey != null && !oldKey.isBlank() && !oldKey.equals(objectKey) && isOwnedImageKey(hs, oldKey)) {
+            presignStorageService.deleteObject(oldKey);
+        }
+        return toResponse(saved, null);
+    }
+
+    @Override
+    @Transactional
+    public HomeServiceResponse removeImage(UUID id) {
+        HomeService hs = findOwnedMine(id);
+        String oldKey = hs.getPhotoUrl();
+        hs.setPhotoUrl(null);
+        HomeService saved = repo.save(hs);
+
+        if (oldKey != null && !oldKey.isBlank() && isOwnedImageKey(hs, oldKey)) {
+            presignStorageService.deleteObject(oldKey);
+        }
+        return toResponse(saved, null);
+    }
+
+    private boolean isOwnedImageKey(HomeService hs, String objectKey) {
+        if (objectKey == null || objectKey.isBlank()) {
+            return false;
+        }
+        String expectedPrefix = storagePathBuilder.homeServiceImagePath(hs.getId()) + "/";
+        return objectKey.startsWith(expectedPrefix);
+    }
+
+    private HomeService findOwnedMine(UUID id) {
+        UUID userId = SecurityUtil.getCurrentUserId();
+        HomeService hs = repo.findByIdAndDeletedAtIsNull(id)
+                .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, ErrorCodes.RESOURCE_NOT_FOUND, "Home service not found"));
+        if (hs.getOwner() == null || !userId.equals(hs.getOwner().getId())) {
+            throw new AccessDeniedException("You can only manage your own home services");
+        }
+        return hs;
+    }
+
+    private Map<UUID, Double> loadDistances(List<HomeService> services, Double lat, Double lng) {
+        if (lat == null || lng == null || services == null || services.isEmpty()) {
+            return Map.of();
+        }
+        List<UUID> ids = services.stream().map(HomeService::getId).toList();
+        Map<UUID, Double> distances = new HashMap<>();
+        repo.findDistanceKmByIds(ids, lat, lng)
+                .forEach(row -> distances.put(row.getId(), row.getDistanceKm()));
+        return distances;
     }
 
     private void apply(HomeService hs, HomeServiceRequest r, ServiceCategory category) {
@@ -285,11 +324,7 @@ public class HomeServiceServiceImpl implements HomeServiceService {
         if (r.active() != null) hs.setActive(r.active());
     }
 
-    private HomeServiceResponse toResponse(HomeService hs, Double fromLat, Double fromLng) {
-        Double distanceKm = null;
-        if (fromLat != null && fromLng != null && hs.getLatitude() != null && hs.getLongitude() != null) {
-            distanceKm = haversineKm(fromLat, fromLng, hs.getLatitude(), hs.getLongitude());
-        }
+    private HomeServiceResponse toResponse(HomeService hs, Double distanceKm) {
         ServiceCategory c = hs.getCategory();
         return new HomeServiceResponse(
                 hs.getId(),
@@ -297,7 +332,7 @@ public class HomeServiceServiceImpl implements HomeServiceService {
                 c != null ? c.getName() : null,
                 c != null ? c.getIconKey() : null,
                 hs.getName(),
-                hs.getPhotoUrl(),
+                storageService.getFullUrl(hs.getPhotoUrl(), null),
                 hs.getDescription(),
                 hs.getServicesOffered(),
                 hs.getServiceCharge(),
@@ -314,20 +349,10 @@ public class HomeServiceServiceImpl implements HomeServiceService {
                 hs.getOwner() != null ? hs.getOwner().getId() : null);
     }
 
-    private static double haversineKm(double lat1, double lon1, double lat2, double lon2) {
-        double R = 6371.0;
-        double dLat = Math.toRadians(lat2 - lat1);
-        double dLon = Math.toRadians(lon2 - lon1);
-        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
-                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
-                * Math.sin(dLon / 2) * Math.sin(dLon / 2);
-        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    }
-
     private Pageable toPageable(PaginationRequest p) {
         int page = p == null || p.getPageNumber() == null || p.getPageNumber() < 0 ? 0 : p.getPageNumber();
         int size = p == null || p.getPageSize() == null || p.getPageSize() < 1 ? 10 : Math.min(p.getPageSize(), MAX_PAGE_SIZE);
-        return PageRequest.of(page, size); // unsorted: native query has ORDER BY
+        return PageRequest.of(page, size); // unsorted: HomeServiceSpecification applies a fixed DB ordering
     }
 
     private static String blankToNull(String s) {

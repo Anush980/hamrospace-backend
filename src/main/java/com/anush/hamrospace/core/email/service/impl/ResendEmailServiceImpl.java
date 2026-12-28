@@ -10,6 +10,8 @@ import com.resend.Resend;
 import com.resend.services.emails.model.CreateEmailOptions;
 import com.resend.services.emails.model.CreateEmailResponse;
 
+import com.anush.hamrospace.monitoring.MonitoringMetrics;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -21,6 +23,7 @@ public class ResendEmailServiceImpl implements EmailService {
     private final Resend resend;
     private final EmailTemplateService emailTemplateService;
     private final EmailProperties emailProperties;
+    private final MonitoringMetrics monitoringMetrics;
 
     @Override
     public boolean sendEmail(SendEmailRequest request) {
@@ -38,6 +41,7 @@ public class ResendEmailServiceImpl implements EmailService {
                     request.subject());
             return true;
         } catch (Exception e) {
+            monitoringMetrics.notificationFailure("email");
             log.warn("[RESEND] Failed to send to {} | reason: {}", request.to(), e.getMessage());
             return false;
         }

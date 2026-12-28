@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -15,6 +16,7 @@ import com.anush.hamrospace.common.constants.ApiPath;
 import com.anush.hamrospace.common.dto.response.ApiResponse;
 import com.anush.hamrospace.common.dto.response.PageResponse;
 import com.anush.hamrospace.common.pagination.PaginationRequest;
+import com.anush.hamrospace.common.pagination.PaginationUtil;
 import com.anush.hamrospace.listing.dto.request.ListingCreateRequest;
 import com.anush.hamrospace.listing.dto.request.ListingFilterRequest;
 import com.anush.hamrospace.listing.dto.request.ListingUpdateRequest;
@@ -42,14 +44,16 @@ public class ListingController {
     public ApiResponse<PageResponse<ListingSummaryResponse>> getMyListings(
             @Valid ListingFilterRequest filterRequest,
             @Valid PaginationRequest paginationRequest) {
+        PaginationUtil.validate(paginationRequest);
         return ApiResponse.ok("Listings fetched successfully",
                 listingService.getMyListings(filterRequest, paginationRequest));
     }
 
     @PostMapping("/create")
     @Operation(summary = "Create new listing")
-    public ApiResponse<ListingDetailedResponse> createListing(@Valid @RequestBody ListingCreateRequest request) {
-        return ApiResponse.ok("Listing created successfully", listingService.createListing(request));
+    public ApiResponse<ListingDetailedResponse> createListing(@Valid @RequestBody ListingCreateRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+        return ApiResponse.ok("Listing created successfully", listingService.createListing(request, idempotencyKey));
     }
 
     @PatchMapping(ApiPath.ID)
@@ -84,6 +88,7 @@ public class ListingController {
     public ApiResponse<PageResponse<ListingSummaryResponse>> searchListings(
             @Valid ListingFilterRequest filterRequest,
             @Valid PaginationRequest paginationRequest) {
+        PaginationUtil.validate(paginationRequest);
         return ApiResponse.ok("Listings fetched successfully",
                 listingService.searchListingsPublic(filterRequest, paginationRequest));
     }

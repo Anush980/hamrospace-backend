@@ -15,6 +15,10 @@ public interface ReviewRepository extends AbstractRepository<Review> {
 
     boolean existsByBookingId(UUID bookingId);
 
+    boolean existsByBookingIdAndDeletedAtIsNull(UUID bookingId);
+
+    Optional<Review> findByBookingId(UUID bookingId);
+
     Optional<Review> findByBookingIdAndDeletedAtIsNull(UUID bookingId);
 
     List<Review> findByListingIdAndHiddenFalseAndDeletedAtIsNull(UUID listingId);
