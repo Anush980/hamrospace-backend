@@ -29,4 +29,9 @@ public interface ListingRepository extends AbstractRepository<Listing> {
     Page<Listing> findByHostIdAndDeletedAtIsNull(UUID userId,Pageable pageable);
     long countByHostIdAndDeletedAtIsNull(UUID hostId);
     boolean existsBySlug(String slug);
+
+    Optional<Listing> findByHostIdAndIdempotencyKey(UUID hostId, String idempotencyKey);
+
+    @Query(value = "SELECT 1 FROM (SELECT pg_advisory_xact_lock(:lockKey)) l", nativeQuery = true)
+    Integer acquireIdempotencyLock(@Param("lockKey") long lockKey);
 }

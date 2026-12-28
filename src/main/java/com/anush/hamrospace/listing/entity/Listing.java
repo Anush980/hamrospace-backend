@@ -38,10 +38,13 @@ import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.Setter;
 
 @Entity
+@Table(name = "listing", uniqueConstraints = @UniqueConstraint(name = "uq_listing_host_idempotency_key", columnNames = {"host_id", "idempotency_key"}))
 @Getter
 @Setter
 public class Listing extends BaseEntity {
@@ -151,6 +154,12 @@ public class Listing extends BaseEntity {
 
     @Column(name = "review_count", nullable = false)
     private Integer reviewCount = 0;
+
+    @Column(name = "idempotency_key", length = 255)
+    private String idempotencyKey;
+
+    @Column(name = "idempotency_request_hash", length = 64)
+    private String idempotencyRequestHash;
 
     @ManyToMany
     @JoinTable(name = "listing_amenities", joinColumns = @JoinColumn(name = "listing_id"), inverseJoinColumns = @JoinColumn(name = "amenity_id"))

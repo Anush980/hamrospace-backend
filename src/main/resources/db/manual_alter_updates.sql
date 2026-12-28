@@ -50,3 +50,12 @@ ALTER TABLE notifications
 -- 8. Profile address type (persisted profile preference)
 ALTER TABLE profiles
     ADD COLUMN IF NOT EXISTS address_type VARCHAR(50);
+
+-- 9. Listing create idempotency (optional Idempotency-Key per host)
+ALTER TABLE listing
+    ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS idempotency_request_hash VARCHAR(64);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_listing_host_idempotency_key
+    ON listing (host_id, idempotency_key)
+    WHERE idempotency_key IS NOT NULL;

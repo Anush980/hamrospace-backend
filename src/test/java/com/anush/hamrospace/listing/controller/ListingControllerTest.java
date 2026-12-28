@@ -85,7 +85,7 @@ class ListingControllerTest {
                 .andExpect(jsonPath("$.success").value(true));
 
         ArgumentCaptor<ListingCreateRequest> captor = ArgumentCaptor.forClass(ListingCreateRequest.class);
-        verify(service).createListing(captor.capture());
+        verify(service).createListing(captor.capture(), org.mockito.ArgumentMatchers.isNull());
         assertThat(captor.getValue().title()).isEqualTo("Sunny Apartment");
         assertThat(captor.getValue().rent()).isEqualByComparingTo("1500.00");
         assertThat(captor.getValue().pricingType()).isEqualTo(PricingType.PER_MONTH);
@@ -94,6 +94,36 @@ class ListingControllerTest {
         assertThat(captor.getValue().purpose()).isEqualTo(ListingPurpose.FOR_RENT);
         assertThat(captor.getValue().specifications()).containsEntry("max_guests", 4)
                 .containsEntry("room_type", "ENTIRE_PLACE");
+    }
+
+
+    @Test
+    void createListingForwardsOptionalIdempotencyKeyHeader() throws Exception {
+        String body = """
+                {
+                  "title": "Sunny Apartment",
+                  "description": "A bright flat near the park",
+                  "rent": 1500.00,
+                  "address": "Kathmandu",
+                  "latitude": 27.7,
+                  "longitude": 85.3,
+                  "pricingType": "PER_MONTH",
+                  "bookingMode": "DIRECT",
+                  "listingTypeId": "%s",
+                  "purpose": "FOR_RENT",
+                  "specifications": {}
+                }
+                """.formatted(LISTING_TYPE_ID);
+
+        mockMvc.perform(post("/v1/listings/create")
+                .header("Idempotency-Key", "draft-key-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<ListingCreateRequest> captor = ArgumentCaptor.forClass(ListingCreateRequest.class);
+        verify(service).createListing(captor.capture(), org.mockito.ArgumentMatchers.eq("draft-key-1"));
+        assertThat(captor.getValue().title()).isEqualTo("Sunny Apartment");
     }
 
     @Test
@@ -249,7 +279,7 @@ class ListingControllerTest {
                 LISTING_ID, "Sunny Apartment", "sunny-apartment-abcd1234", "Great view",
                 new BigDecimal("1500.00"), PricingType.PER_MONTH, BookingMode.DIRECT,
                 ListingPurpose.FOR_RENT, null, List.of(), "Kathmandu", null, false, true,
-                BigDecimal.ZERO, 0, null, null, false, false);
+                BigDecimal.ZERO, 0, null, null, false, false, null);
     }
 
     private static PageResponse<ListingSummaryResponse> emptyPage() {

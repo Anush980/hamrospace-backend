@@ -1,5 +1,15 @@
 package com.anush.hamrospace.listing.service.impl;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Optional;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -64,6 +74,7 @@ import lombok.RequiredArgsConstructor;
 public class ListingServiceImpl implements ListingService {
 
     public static final long MAX_LISTINGS_PER_USER = 50L;
+    private static final ObjectMapper IDEMPOTENCY_MAPPER = new ObjectMapper();
 
     private static final Set<PricingType> SALE_PRICING_TYPES = Set.of(
             PricingType.TOTAL,
@@ -131,7 +142,29 @@ public class ListingServiceImpl implements ListingService {
 
     @Override
     public ListingDetailedResponse createListing(ListingCreateRequest request) {
+        return createListing(request, null);
+    }
+
+    @Override
+    public ListingDetailedResponse createListing(ListingCreateRequest request, String idempotencyKey) {
         UUID userId = SecurityUtil.getCurrentUserId();
+        String key = normalizeIdempotencyKey(idempotencyKey);
+        String requestHash = key == null ? null : fingerprint(request);
+        if (key != null) {
+            listingRepository.acquireIdempotencyLock(idempotencyLockKey(userId, key));
+            Optional<Listing> existingOpt = listingRepository.findByHostIdAndIdempotencyKey(userId, key);
+            if (existingOpt.isPresent()) {
+                Listing existing = existingOpt.get();
+                if (!requestHash.equals(existing.getIdempotencyRequestHash())) {
+                    throw new ConflictException("Idempotency-Key was already used with a different request");
+                }
+                if (existing.getDeletedAt() != null) {
+                    throw new ConflictException("Listing for this Idempotency-Key was deleted");
+                }
+                return toDetailedResponse(existing);
+            }
+        }
+
         long currentListingCount = listingRepository.countByHostIdAndDeletedAtIsNull(userId);
 
         if (currentListingCount >= MAX_LISTINGS_PER_USER) {
@@ -167,6 +200,10 @@ public class ListingServiceImpl implements ListingService {
         listing.setStatus(ListingStatus.ACTIVE);
         listing.setNegotiable(Boolean.TRUE.equals(request.negotiable()));
 
+        if (key != null) {
+            listing.setIdempotencyKey(key);
+            listing.setIdempotencyRequestHash(requestHash);
+        }
         applySubmissionSourceAndContact(listing, host, request.isThirdPartyListing(), request.contactInfo(), true);
         Listing saved = listingRepository.save(listing);
         monitoringMetrics.listingCreatedAfterCommit(request.purpose() == null ? null : request.purpose().name());
@@ -335,6 +372,68 @@ public class ListingServiceImpl implements ListingService {
         return response.withMetadata(
                 listingMetadataMapper.toSummaryResponse(listing.getListingType()),
                 metadataValidator.resolve(listing));
+    }
+
+    private String normalizeIdempotencyKey(String idempotencyKey) {
+        if (idempotencyKey == null) return null;
+        String key = idempotencyKey.trim();
+        if (key.isEmpty()) return null;
+        if (key.length() > 255) {
+            throw new BadRequestException("Idempotency-Key must be at most 255 characters");
+        }
+        return key;
+    }
+
+    private long idempotencyLockKey(UUID hostId, String key) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] bytes = digest.digest((hostId + "\u0000" + key).getBytes(StandardCharsets.UTF_8));
+            long value = 0L;
+            for (int i = 0; i < 8; i++) {
+                value = (value << 8) | (bytes[i] & 0xffL);
+            }
+            return value;
+        } catch (Exception e) {
+            throw new IllegalStateException("Could not compute idempotency lock key", e);
+        }
+    }
+
+    private String fingerprint(ListingCreateRequest request) {
+        try {
+            JsonNode normalized = normalizeJson(IDEMPOTENCY_MAPPER.valueToTree(request));
+            String canonical = IDEMPOTENCY_MAPPER.writeValueAsString(normalized);
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(canonical.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(digest.length * 2);
+            for (byte b : digest) {
+                hex.append(String.format("%02x", b));
+            }
+            return hex.toString();
+        } catch (Exception e) {
+            throw new IllegalStateException("Could not fingerprint listing request", e);
+        }
+    }
+
+    private JsonNode normalizeJson(JsonNode node) {
+        if (node == null || node.isNull()) return node;
+        if (node.isObject()) {
+            ObjectNode sorted = IDEMPOTENCY_MAPPER.createObjectNode();
+            java.util.List<String> names = new ArrayList<>();
+            node.fieldNames().forEachRemaining(names::add);
+            names.sort(String::compareTo);
+            for (String name : names) {
+                sorted.set(name, normalizeJson(node.get(name)));
+            }
+            return sorted;
+        }
+        if (node.isArray()) {
+            ArrayNode array = IDEMPOTENCY_MAPPER.createArrayNode();
+            for (JsonNode child : node) {
+                array.add(normalizeJson(child));
+            }
+            return array;
+        }
+        return node;
     }
 
     private boolean hasCoordinateAccess(Listing listing) {

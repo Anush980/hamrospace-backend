@@ -45,7 +45,8 @@ public record ListingDetailedResponse(
         Instant updatedAt,
         String rejectionReason,
         boolean active,
-        boolean negotiable) {
+        boolean negotiable,
+        String idempotencyKey) {
 
     public ListingDetailedResponse withMetadata(ListingTypeSummaryResponse newListingType,
             List<ResolvedSpecificationResponse> newSpecifications) {
@@ -53,7 +54,7 @@ public record ListingDetailedResponse(
                 id, title, slug, description, tagline, rent, deposit, address, area, latitude, longitude,
                 status, pricingType, bookingMode, purpose, newListingType, newSpecifications, verified,
                 availableFrom, minStayMonths, available, averageRating, reviewCount, houseRules,
-                coverImageUrl, images, amenities, host, createdAt, updatedAt, rejectionReason, active, negotiable);
+                coverImageUrl, images, amenities, host, createdAt, updatedAt, rejectionReason, active, negotiable, idempotencyKey);
     }
 
     public ListingDetailedResponse withCoordinates(Double newLatitude, Double newLongitude) {
@@ -62,6 +63,6 @@ public record ListingDetailedResponse(
                 newLatitude, newLongitude, status, pricingType, bookingMode, purpose, listingType,
                 specifications, verified, availableFrom, minStayMonths, available, averageRating,
                 reviewCount, houseRules, coverImageUrl, images, amenities, host, createdAt, updatedAt,
-                rejectionReason, active, negotiable);
+                rejectionReason, active, negotiable, idempotencyKey);
     }
 }
