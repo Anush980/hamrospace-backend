@@ -14,4 +14,8 @@ public class StoragePathBuilder {
     public String listingImagePath(UUID listingId) {
     return "listings/" + listingId + "/images";
 }
+
+    public String homeServiceImagePath(UUID serviceId) {
+        return "home-services/" + serviceId + "/photo";
+    }
 }

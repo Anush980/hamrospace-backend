@@ -1,0 +1,199 @@
+# Reference listing metadata seeded by ReferenceDataSeeder (base seeder: app.seed.base.enabled=true;
+# dev seeder: app.seed.dev.enabled=true with the dev profile).
+# Edit/add/remove entries here or manage them at runtime from the admin screens.
+app:
+  seed:
+    amenities:
+      - name: WiFi
+        description: High-speed internet
+        category: UTILITY
+        featured: true
+      - name: 24/7 Water
+        description: Reliable water supply
+        category: UTILITY
+        featured: true
+      - name: Electricity Backup
+        description: Inverter or backup power
+        category: UTILITY
+        featured: false
+      - name: Hot Water
+        description: Geyser or solar hot water
+        category: COMFORT
+        featured: true
+      - name: Air Conditioning
+        description: AC cooling
+        category: COMFORT
+        featured: false
+      - name: Furnished
+        description: Basic furniture included
+        category: COMFORT
+        featured: true
+      - name: Kitchen
+        description: Kitchen access or private kitchen
+        category: COMFORT
+        featured: true
+      - name: Parking
+        description: Bike or car parking
+        category: CONVENIENCE
+        featured: true
+      - name: Laundry
+        description: Laundry/washing area
+        category: CONVENIENCE
+        featured: false
+      - name: Pet Friendly
+        description: Pets allowed
+        category: CONVENIENCE
+        featured: false
+      - name: CCTV
+        description: Security camera coverage
+        category: SAFETY
+        featured: true
+      - name: Security Guard
+        description: On-site security
+        category: SAFETY
+        featured: false
+      - name: Fire Extinguisher
+        description: Fire safety equipment
+        category: SAFETY
+        featured: false
+      - name: Balcony
+        description: Private or shared balcony
+        category: COMFORT
+        featured: false
+
+    listingTypes:
+      - code: ROOM
+        name: Room
+        icon: bed
+        allowedPurposes: [FOR_RENT]
+      - code: FLAT_APARTMENT
+        name: Flat / Apartment
+        icon: building
+        allowedPurposes: [FOR_RENT]
+      - code: HOSTEL
+        name: Hostel
+        icon: users
+        allowedPurposes: [FOR_RENT]
+      - code: HOUSE
+        name: House
+        icon: house
+        allowedPurposes: [FOR_RENT, FOR_SALE]
+      - code: LAND
+        name: Land
+        icon: map
+        allowedPurposes: [FOR_SALE]
+      - code: SHUTTER
+        name: Shutter
+        icon: store
+        allowedPurposes: [FOR_RENT]
+      - code: WAREHOUSE
+        name: Warehouse
+        icon: package
+        allowedPurposes: [FOR_RENT]
+      - code: BUILDING
+        name: Building
+        icon: building
+        allowedPurposes: [FOR_RENT, FOR_SALE]
+
+    specifications:
+      - code: bedrooms
+        name: Bedrooms
+        icon: bed
+        inputType: NUMBER
+      - code: bathrooms
+        name: Bathrooms
+        icon: bath
+        inputType: NUMBER
+      - code: beds
+        name: Beds
+        icon: bed
+        inputType: NUMBER
+      - code: max_guests
+        name: Max guests
+        icon: users
+        inputType: NUMBER
+      - code: area_sqft
+        name: Area
+        icon: ruler
+        inputType: NUMBER
+        unit: sq. ft.
+      - code: room_type
+        name: Room type
+        icon: door
+        inputType: SELECT
+        options: [ENTIRE_PLACE, PRIVATE_ROOM, SHARED_ROOM]
+      - code: furnished
+        name: Furnishing
+        icon: sofa
+        inputType: SELECT
+        options: [Furnished, Semi-furnished, Unfurnished]
+      - code: floor
+        name: Floor
+        icon: layers
+        inputType: NUMBER
+      - code: lift_available
+        name: Lift available
+        icon: arrows-up-down
+        inputType: SELECT
+        options: ['Yes', 'No']
+      - code: land_area
+        name: Land area
+        icon: ruler
+        inputType: NUMBER
+      - code: land_unit
+        name: Land unit
+        icon: scale
+        inputType: SELECT
+        options: [Ropani, Aana, Kattha, Dhur, 'Sq. Ft.']
+      - code: road_width_ft
+        name: Road width
+        icon: road
+        inputType: NUMBER
+        unit: ft
+      - code: facing
+        name: Facing
+        icon: compass
+        inputType: SELECT
+        options: [North, South, East, West, North-East, North-West, South-East, South-West]
+
+    typeSpecLinks:
+      # Room
+      - { listingTypeCode: ROOM, specCode: max_guests, required: true, highlight: true, displayOrder: 1 }
+      - { listingTypeCode: ROOM, specCode: bathrooms, required: true, highlight: true, displayOrder: 2 }
+      - { listingTypeCode: ROOM, specCode: beds, required: false, highlight: false, displayOrder: 3 }
+      - { listingTypeCode: ROOM, specCode: room_type, required: false, highlight: false, displayOrder: 4 }
+      - { listingTypeCode: ROOM, specCode: furnished, required: false, highlight: false, displayOrder: 5 }
+      # Flat / Apartment
+      - { listingTypeCode: FLAT_APARTMENT, specCode: bedrooms, required: true, highlight: true, displayOrder: 1 }
+      - { listingTypeCode: FLAT_APARTMENT, specCode: bathrooms, required: true, highlight: true, displayOrder: 2 }
+      - { listingTypeCode: FLAT_APARTMENT, specCode: area_sqft, required: false, highlight: true, displayOrder: 3 }
+      - { listingTypeCode: FLAT_APARTMENT, specCode: furnished, required: false, highlight: false, displayOrder: 4 }
+      - { listingTypeCode: FLAT_APARTMENT, specCode: lift_available, required: false, highlight: false, displayOrder: 5 }
+      # Hostel
+      - { listingTypeCode: HOSTEL, specCode: beds, required: true, highlight: true, displayOrder: 1 }
+      - { listingTypeCode: HOSTEL, specCode: bathrooms, required: true, highlight: true, displayOrder: 2 }
+      - { listingTypeCode: HOSTEL, specCode: max_guests, required: false, highlight: false, displayOrder: 3 }
+      # House
+      - { listingTypeCode: HOUSE, specCode: bedrooms, required: true, highlight: true, displayOrder: 1 }
+      - { listingTypeCode: HOUSE, specCode: bathrooms, required: true, highlight: true, displayOrder: 2 }
+      - { listingTypeCode: HOUSE, specCode: area_sqft, required: false, highlight: true, displayOrder: 3 }
+      - { listingTypeCode: HOUSE, specCode: furnished, required: false, highlight: false, displayOrder: 4 }
+      # Land
+      - { listingTypeCode: LAND, specCode: land_area, required: true, highlight: true, displayOrder: 1 }
+      - { listingTypeCode: LAND, specCode: land_unit, required: true, highlight: true, displayOrder: 2 }
+      - { listingTypeCode: LAND, specCode: road_width_ft, required: false, highlight: false, displayOrder: 3 }
+      - { listingTypeCode: LAND, specCode: facing, required: false, highlight: false, displayOrder: 4 }
+      # Shutter
+      - { listingTypeCode: SHUTTER, specCode: area_sqft, required: true, highlight: true, displayOrder: 1 }
+      - { listingTypeCode: SHUTTER, specCode: floor, required: false, highlight: false, displayOrder: 2 }
+      - { listingTypeCode: SHUTTER, specCode: road_width_ft, required: false, highlight: false, displayOrder: 3 }
+      # Warehouse
+      - { listingTypeCode: WAREHOUSE, specCode: area_sqft, required: true, highlight: true, displayOrder: 1 }
+      - { listingTypeCode: WAREHOUSE, specCode: road_width_ft, required: false, highlight: false, displayOrder: 2 }
+      # Building
+      - { listingTypeCode: BUILDING, specCode: floor, required: true, highlight: true, displayOrder: 1 }
+      - { listingTypeCode: BUILDING, specCode: area_sqft, required: false, highlight: true, displayOrder: 2 }
+
+    # Type-specific amenities are optional; when empty, all active backend
+    # amenities are shown for that type.
+    typeAmenityLinks: []

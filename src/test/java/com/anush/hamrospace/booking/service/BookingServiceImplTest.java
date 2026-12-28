@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -57,6 +58,7 @@ import com.anush.hamrospace.core.exception.http.ConflictException;
 import com.anush.hamrospace.core.exception.http.ResourceNotFoundException;
 import com.anush.hamrospace.core.security.user.UserPrincipal;
 import com.anush.hamrospace.listing.entity.Listing;
+import com.anush.hamrospace.listing.enums.BookingMode;
 import com.anush.hamrospace.listing.enums.ListingStatus;
 import com.anush.hamrospace.listing.enums.PricingType;
 import com.anush.hamrospace.listing.repository.ListingRepository;
@@ -217,13 +219,39 @@ class BookingServiceImplTest {
     @Test
     void createBookingRejectsTooManyGuests() {
         Listing listing = bookableListing();
-        listing.setMaxGuests(2);
+        listing.setSpecifications(Map.of("max_guests", 2));
 
         when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
         when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
 
         assertThatThrownBy(() -> service.createBooking(bookingRequest(3)))
                 .isInstanceOf(ConflictException.class);
+        verify(bookingRepository, never()).save(any());
+    }
+
+    @Test
+    void createBookingRejectsListingAlreadyConfirmedByAnotherBooking() {
+        when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(bookableListing()));
+        when(bookingRepository.existsByListingIdAndStatusIn(eq(LISTING_ID), anyCollection()))
+                .thenReturn(true);
+
+        assertThatThrownBy(() -> service.createBooking(bookingRequest(1)))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("already reserved");
+        verify(bookingRepository, never()).save(any());
+    }
+
+    @Test
+    void createBookingRejectsInquiryListings() {
+        Listing listing = bookableListing();
+        listing.setBookingMode(BookingMode.INQUIRY);
+
+        when(userRepository.findById(GUEST_ID)).thenReturn(Optional.of(user(GUEST_ID)));
+        when(listingRepository.findByIdAndDeletedAtIsNull(LISTING_ID)).thenReturn(Optional.of(listing));
+
+        assertThatThrownBy(() -> service.createBooking(bookingRequest(1)))
+                .isInstanceOf(BadRequestException.class);
         verify(bookingRepository, never()).save(any());
     }
 
@@ -764,7 +792,7 @@ class BookingServiceImplTest {
         listing.setAddress("Kathmandu");
         listing.setRent(RENT);
         listing.setPricingType(PricingType.PER_MONTH);
-        listing.setMaxGuests(4);
+        listing.setSpecifications(Map.of("max_guests", 4));
         listing.setActive(true);
         listing.setAvailable(true);
         listing.setStatus(ListingStatus.ACTIVE);

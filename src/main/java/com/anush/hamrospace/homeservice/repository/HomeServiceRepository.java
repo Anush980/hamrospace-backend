@@ -1,5 +1,7 @@
 package com.anush.hamrospace.homeservice.repository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -24,4 +26,32 @@ public interface HomeServiceRepository extends AbstractRepository<HomeService> {
             order by hs.createdAt desc
             """)
     Page<HomeService> findMine(@Param("ownerId") UUID ownerId, Pageable pageable);
+
+    /**
+     * Distance is calculated by PostGIS so public search and detail responses use
+     * the same spherical distance as the radius filter and nearest-first ordering.
+     */
+    @Query(value = """
+            SELECT hs.id AS "id",
+                   ST_DistanceSphere(
+                       hs.location,
+                       ST_SetSRID(
+                           ST_MakePoint(
+                               CAST(:longitude AS double precision),
+                               CAST(:latitude AS double precision)),
+                           4326)
+                   ) / 1000.0 AS "distanceKm"
+            FROM home_services hs
+            WHERE hs.id IN (:ids) AND hs.location IS NOT NULL
+            """, nativeQuery = true)
+    List<HomeServiceDistanceProjection> findDistanceKmByIds(
+            @Param("ids") Collection<UUID> ids,
+            @Param("latitude") Double latitude,
+            @Param("longitude") Double longitude);
+
+    interface HomeServiceDistanceProjection {
+        UUID getId();
+
+        Double getDistanceKm();
+    }
 }

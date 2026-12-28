@@ -42,3 +42,7 @@ ALTER TABLE bookings
     ADD COLUMN IF NOT EXISTS owner_name_snapshot VARCHAR(255),
     ADD COLUMN IF NOT EXISTS owner_phone_snapshot VARCHAR(255),
     ADD COLUMN IF NOT EXISTS owner_whatsapp_snapshot VARCHAR(255);
+
+-- 7. Promotional notification audience (exclude SINGLE_USER from public feed)
+ALTER TABLE notifications
+    ADD COLUMN IF NOT EXISTS audience VARCHAR(20);

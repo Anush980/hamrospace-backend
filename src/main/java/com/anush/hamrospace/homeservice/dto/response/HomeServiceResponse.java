@@ -23,5 +23,5 @@ public record HomeServiceResponse(
         boolean active,
         String approvalStatus,
         String rejectionReason,
-        java.util.UUID ownerId
+        UUID ownerId
 ) {}

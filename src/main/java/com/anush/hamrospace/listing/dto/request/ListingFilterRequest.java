@@ -4,7 +4,8 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
-import com.anush.hamrospace.listing.enums.PropertyType;
+import com.anush.hamrospace.listing.enums.BookingMode;
+import com.anush.hamrospace.listing.enums.ListingPurpose;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import jakarta.validation.constraints.AssertTrue;
@@ -13,20 +14,21 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Positive;
 
 public record ListingFilterRequest(
-    String keyword,
-    BigDecimal minPrice,
-    BigDecimal maxPrice,
-    @Min(value = -90, message = "latitude must be between -90 and 90")
-    @Max(value = 90, message = "latitude must be between -90 and 90") Double latitude,
-    @Min(value = -180, message = "longitude must be between -180 and 180")
-    @Max(value = 180, message = "longitude must be between -180 and 180") Double longitude,
-    @Positive(message = "radiusKm must be greater than 0")
-    @Max(value = 100, message = "radiusKm must not exceed 100") Double radiusKm,
-    PropertyType propertyType,
-    String address,
-    Boolean verifiedOnly,
-    List<UUID> amenityIds
-) {
+        String keyword,
+        BigDecimal minPrice,
+        BigDecimal maxPrice,
+        @Min(value = -90, message = "latitude must be between -90 and 90")
+        @Max(value = 90, message = "latitude must be between -90 and 90") Double latitude,
+        @Min(value = -180, message = "longitude must be between -180 and 180")
+        @Max(value = 180, message = "longitude must be between -180 and 180") Double longitude,
+        @Positive(message = "radiusKm must be greater than 0")
+        @Max(value = 100, message = "radiusKm must not exceed 100") Double radiusKm,
+        UUID listingTypeId,
+        ListingPurpose purpose,
+        BookingMode bookingMode,
+        String area,
+        Boolean verifiedOnly,
+        List<UUID> amenityIds) {
 
     @JsonIgnore
     @AssertTrue(message = "latitude and longitude must be provided together; radiusKm requires both")
@@ -50,8 +52,10 @@ public record ListingFilterRequest(
                 latitude,
                 longitude,
                 newRadiusKm,
-                propertyType,
-                address,
+                listingTypeId,
+                purpose,
+                bookingMode,
+                area,
                 verifiedOnly,
                 amenityIds);
     }

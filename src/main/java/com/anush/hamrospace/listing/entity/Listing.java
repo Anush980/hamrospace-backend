@@ -4,21 +4,24 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.locationtech.jts.geom.Point;
 
 import com.anush.hamrospace.amenity.entity.Amenity;
 import com.anush.hamrospace.common.entity.BaseEntity;
 import com.anush.hamrospace.common.enums.SubmissionSource;
 import com.anush.hamrospace.listing.enums.BookingMode;
+import com.anush.hamrospace.listing.enums.ListingPurpose;
 import com.anush.hamrospace.listing.enums.ListingStatus;
 import com.anush.hamrospace.listing.enums.PricingType;
-import com.anush.hamrospace.listing.enums.PropertyType;
-import com.anush.hamrospace.listing.enums.RoomType;
 import com.anush.hamrospace.user.entity.User;
 
 import jakarta.persistence.CascadeType;
@@ -119,34 +122,23 @@ public class Listing extends BaseEntity {
     @Column(name = "is_verified", nullable = false)
     private boolean verified = false;
 
-    @Column(name = "max_guests", nullable = false)
-    private Integer maxGuests = 1;
-
-    @Column(nullable = false)
-    private Integer bedrooms = 1;
-
-    @Column(nullable = false)
-    private Integer beds = 1;
-
-    @Column(nullable = false)
-    private Double bathrooms = 1.0;
-
-    @Column(name = "area_sqft")
-    private Integer areaSqFt;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "listing_type_id", nullable = false)
+    private ListingType listingType;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "property_type", nullable = false)
-    private PropertyType propertyType;
+    @Column(nullable = false)
+    private ListingPurpose purpose = ListingPurpose.FOR_RENT;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "room_type", nullable = false)
-    private RoomType roomType;
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false, columnDefinition = "jsonb")
+    private Map<String, Object> specifications = new HashMap<>();
 
     @Column(name = "available_from")
     private Instant availableFrom;
 
     @Column(name = "min_stay_months")
-    private Integer minStayMonths = 1;
+    private Integer minStayMonths = 0;
 
     @Column(name = "is_available", nullable = false)
     private boolean available = true;
@@ -194,5 +186,28 @@ public class Listing extends BaseEntity {
 
     public Double getLongitude() {
         return coordinates != null ? coordinates.getX() : null;
+    }
+
+    public Object getSpecificationValue(String code) {
+        if (specifications == null || code == null) {
+            return null;
+        }
+        Object value = specifications.get(code);
+        return value == null || (value instanceof String s && s.isBlank()) ? null : value;
+    }
+
+    public BigDecimal getSpecificationNumber(String code) {
+        Object value = getSpecificationValue(code);
+        if (value instanceof Number number) {
+            return new BigDecimal(number.toString());
+        }
+        if (value instanceof String text) {
+            try {
+                return new BigDecimal(text.trim());
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+        return null;
     }
 }

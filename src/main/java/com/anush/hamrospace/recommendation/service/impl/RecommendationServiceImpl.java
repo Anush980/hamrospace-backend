@@ -212,7 +212,8 @@ public class RecommendationServiceImpl implements RecommendationService {
     }
 
     private static ListingFilterRequest emptyFilter() {
-        return new ListingFilterRequest(null, null, null, null, null, null, null, null, null, null);
+        return new ListingFilterRequest(null, null, null, null, null, null,
+                null, null, null, null, null, null);
     }
 
     private static double clamp(double value, double min, double max) {

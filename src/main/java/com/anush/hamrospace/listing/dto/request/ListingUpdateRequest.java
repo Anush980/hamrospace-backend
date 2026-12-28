@@ -3,14 +3,15 @@ package com.anush.hamrospace.listing.dto.request;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+
 import com.anush.hamrospace.common.dto.request.ContactInfoRequest;
 import com.anush.hamrospace.core.config.jackson.LenientInstantDeserializer;
 import com.anush.hamrospace.listing.enums.BookingMode;
+import com.anush.hamrospace.listing.enums.ListingPurpose;
 import com.anush.hamrospace.listing.enums.PricingType;
-import com.anush.hamrospace.listing.enums.PropertyType;
-import com.anush.hamrospace.listing.enums.RoomType;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 
 import jakarta.validation.Valid;
@@ -46,28 +47,20 @@ public record ListingUpdateRequest(
 
         Boolean available,
 
-        @Min(value = 1, message = "Max guests must be at least 1") Integer maxGuests,
+        UUID listingTypeId,
 
-        @Min(value = 1, message = "Bedrooms must be at least 1") Integer bedrooms,
+        ListingPurpose purpose,
 
-        @Min(value = 1, message = "Beds must be at least 1") Integer beds,
-
-        @DecimalMin(value = "0.5", message = "Bathrooms must be at least 0.5") Double bathrooms,
-
-        Integer areaSqFt,
-
-        PropertyType propertyType,
-
-        RoomType roomType,
+        Map<String, Object> specifications,
 
         @JsonDeserialize(using = LenientInstantDeserializer.class) Instant availableFrom,
 
-        @Min(value = 1, message = "Minimum stay months must be at least 1") Integer minStayMonths,
+        @Min(value = 0, message = "Minimum stay months must be 0 or greater") Integer minStayMonths,
 
         List<String> houseRules,
 
         Boolean isThirdPartyListing,
-        
+
         @Valid ContactInfoRequest contactInfo,
 
         Set<UUID> amenityIds) {

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -315,6 +316,42 @@ class NotificationServiceImplTest {
 
         assertThat(response.getContent()).hasSize(1);
         assertThat(response.getContent().get(0).title()).isEqualTo("Promo");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void getPublicNotificationsExcludesSingleUserPromotional() {
+        User singleRecipient = new User();
+        singleRecipient.setId(OTHER_USER_ID);
+        when(userRepository.findByIdAndDeletedAtIsNull(OTHER_USER_ID)).thenReturn(Optional.of(singleRecipient));
+
+        User a = new User();
+        a.setId(USER_ID);
+        User b = new User();
+        b.setId(OTHER_USER_ID);
+        when(userRepository.findByStatusAndDeletedAtIsNull(UserStatus.ACTIVE)).thenReturn(List.of(a, b));
+
+        service.createPromotional(new PromotionalNotificationRequest(
+                "Private promo", "Only for one user", NotificationType.PROMOTION,
+                PromotionalNotificationRequest.Audience.SINGLE_USER, OTHER_USER_ID, null));
+        service.createPromotional(new PromotionalNotificationRequest(
+                "Public promo", "For everyone", NotificationType.PROMOTION,
+                PromotionalNotificationRequest.Audience.ALL_USERS, null, null));
+
+        ArgumentCaptor<List<Notification>> saveCaptor = ArgumentCaptor.forClass(List.class);
+        verify(notificationRepository, times(2)).saveAll(saveCaptor.capture());
+        List<Notification> saved = new java.util.ArrayList<>();
+        saveCaptor.getAllValues().forEach(saved::addAll);
+
+        when(notificationRepository.findPublicPromotional(any(Pageable.class))).thenReturn(saved);
+
+        PaginationRequest request = new PaginationRequest();
+        request.setPageNumber(0);
+        request.setPageSize(10);
+        PageResponse<NotificationResponse> response = service.getPublicNotifications(request);
+
+        assertThat(response.getContent()).extracting(NotificationResponse::title)
+                .containsExactly("Public promo");
     }
 
     private static void authenticate(UUID userId) {

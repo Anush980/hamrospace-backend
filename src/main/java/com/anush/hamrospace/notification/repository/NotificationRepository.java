@@ -77,6 +77,8 @@ public interface NotificationRepository extends AbstractRepository<Notification>
             where n.deletedAt is null
               and n.status = com.anush.hamrospace.notification.enums.NotificationStatus.SENT
               and n.category = com.anush.hamrospace.notification.enums.NotificationCategory.PROMOTIONAL
+              and (n.audience is null
+                   or n.audience <> com.anush.hamrospace.notification.enums.NotificationAudience.SINGLE_USER)
             order by n.sentAt desc, n.createdAt desc
             """)
     List<Notification> findPublicPromotional(Pageable pageable);

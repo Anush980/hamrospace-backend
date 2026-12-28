@@ -4,10 +4,9 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Random;
 
-import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Profile;
-import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.anush.hamrospace.homeservice.entity.HomeService;
 import com.anush.hamrospace.homeservice.entity.ServiceCategory;
@@ -20,20 +19,22 @@ import com.anush.hamrospace.listing.util.SpatialUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+/**
+ * Dev-only home service demo data. Invoked by {@link DevDataSeeder} when dev seeding is enabled.
+ */
 @Component
 @Profile("dev")
-@Order(50)
 @RequiredArgsConstructor
 @Slf4j
-public class HomeServiceSeeder implements CommandLineRunner {
+public class DevHomeServiceSeeder {
 
     private final ServiceCategoryRepository categoryRepository;
     private final HomeServiceRepository homeServiceRepository;
     private final ServiceOfferingTemplateRepository templateRepository;
     private final SpatialUtils spatialUtils;
 
-    @Override
-    public void run(String... args) {
+    @Transactional
+    public void seed() {
         seedCategories();
         seedTemplates();
         seedProviders();

@@ -50,7 +50,7 @@ class ListingSpecificationTest {
         when(cb.le(distance, 5000.0d)).thenReturn(radiusPredicate);
 
         ListingFilterRequest filter = new ListingFilterRequest(
-                null, null, null, 27.7, 85.3, 5.0, null, null, null, null);
+                null, null, null, 27.7, 85.3, 5.0, null, null, null, null, null, null);
 
         Predicate result = ListingSpecification.buildSpecification(null, filter, center)
                 .toPredicate(root, null, cb);
@@ -66,7 +66,7 @@ class ListingSpecificationTest {
         Root<Listing> root = mock(Root.class);
         Predicate combined = stubPublicSearchPredicates(root);
         ListingFilterRequest filter = new ListingFilterRequest(
-                null, null, null, 27.7, 85.3, 5.0, null, null, null, null);
+                null, null, null, 27.7, 85.3, 5.0, null, null, null, null, null, null);
 
         Predicate result = ListingSpecification.buildSpecification(null, filter, null)
                 .toPredicate(root, null, cb);
@@ -81,7 +81,7 @@ class ListingSpecificationTest {
         Root<Listing> root = mock(Root.class);
         Predicate combined = stubPublicSearchPredicates(root);
         ListingFilterRequest filter = new ListingFilterRequest(
-                null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null);
 
         Predicate result = ListingSpecification.buildSpecification(null, filter, center())
                 .toPredicate(root, null, cb);

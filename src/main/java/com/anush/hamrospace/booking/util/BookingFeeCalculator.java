@@ -42,7 +42,9 @@ public class BookingFeeCalculator {
 
         BigDecimal upfrontTotal = deposit.add(platformFee).setScale(SCALE, RoundingMode.HALF_UP);
 
-        int nights = pricingType == PricingType.PER_NIGHT ? Math.max(1, numberOfNights) : 1;
+        int nights = (pricingType == PricingType.PER_NIGHT || pricingType == PricingType.PER_DAY)
+                ? Math.max(1, numberOfNights)
+                : 1;
         BigDecimal totalPrice = price.multiply(BigDecimal.valueOf(nights))
                 .setScale(SCALE, RoundingMode.HALF_UP);
 

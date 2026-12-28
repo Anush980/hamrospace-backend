@@ -35,7 +35,7 @@ import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequiredArgsConstructor
-@RequestMapping(ApiPath.VERSION+ApiPath.ADMIN+ApiPath.LISTING) 
+@RequestMapping(ApiPath.VERSION + ApiPath.ADMIN + ApiPath.LISTING)
 @PreAuthorize("hasRole('ADMIN')")
 public class AdminListingController {
 

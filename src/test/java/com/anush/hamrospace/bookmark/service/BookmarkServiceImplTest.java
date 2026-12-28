@@ -140,8 +140,8 @@ class BookmarkServiceImplTest {
         Listing listing = new Listing();
         bookmark.setListing(listing);
         ListingSummaryResponse summary = new ListingSummaryResponse(
-                LISTING_ID, "Sunny flat", "sunny-flat", null, null, null, null, "Lazimpat",
-                null, null, null, true, true, null, 0, null, null, true);
+                LISTING_ID, "Sunny flat", "sunny-flat", null, null, null, null, null,
+                null, List.of(), "Lazimpat", null, true, true, null, 0, null, null, true, false);
 
         PaginationRequest request = new PaginationRequest();
         request.setPageNumber(0);

@@ -105,6 +105,9 @@ public class ListingImageServiceImpl implements ListingImageService {
         Objects.requireNonNull(listing, "Listing must not be null.");
         List<String> keys = orderedObjectKeys == null ? List.of() : orderedObjectKeys;
 
+        if (keys.isEmpty()) {
+            throw new BadRequestException("At least one image is required.");
+        }
         if (keys.size() > MAX_LISTING_IMAGE_COUNT) {
             throw new BadRequestException("A listing cannot have more than " + MAX_LISTING_IMAGE_COUNT + " images.");
         }

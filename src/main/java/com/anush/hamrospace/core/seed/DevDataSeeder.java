@@ -5,26 +5,31 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import com.anush.hamrospace.amenity.entity.Amenity;
-import com.anush.hamrospace.amenity.enums.AmenityCategory;
 import com.anush.hamrospace.amenity.repository.AmenityRepository;
 import com.anush.hamrospace.listing.entity.Listing;
 import com.anush.hamrospace.listing.entity.ListingImage;
+import com.anush.hamrospace.listing.entity.ListingType;
 import com.anush.hamrospace.listing.enums.BookingMode;
+import com.anush.hamrospace.listing.enums.ListingPurpose;
 import com.anush.hamrospace.listing.enums.ListingStatus;
 import com.anush.hamrospace.listing.enums.PricingType;
 import com.anush.hamrospace.listing.enums.PropertyType;
 import com.anush.hamrospace.listing.enums.RoomType;
 import com.anush.hamrospace.common.enums.SubmissionSource;
 import com.anush.hamrospace.listing.repository.ListingRepository;
+import com.anush.hamrospace.listing.repository.ListingTypeRepository;
 import com.anush.hamrospace.listing.util.SpatialUtils;
 import com.anush.hamrospace.user.entity.Profile;
 import com.anush.hamrospace.user.entity.User;
@@ -42,31 +47,37 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @Component
 @org.springframework.context.annotation.Profile("dev")
+@ConditionalOnProperty(prefix = "app.seed.dev", name = "enabled", havingValue = "true")
 @RequiredArgsConstructor
 public class DevDataSeeder implements CommandLineRunner {
 
-    private static final String SEED_MARKER_EMAIL = "admin@hamrospace.dev";
+    private static final String SEED_HOST_EMAIL = "ramesh@hamrospace.dev";
     private static final String DEFAULT_PASSWORD = "Password@123";
 
+    private final ReferenceDataSeeder referenceDataSeeder;
+    private final DevHomeServiceSeeder devHomeServiceSeeder;
     private final UserRepository userRepository;
     private final AmenityRepository amenityRepository;
     private final ListingRepository listingRepository;
+    private final ListingTypeRepository listingTypeRepository;
     private final PasswordEncoder passwordEncoder;
     private final SpatialUtils spatialUtils;
 
     @Override
     @Transactional
     public void run(String... args) {
-        if (userRepository.existsByEmail(SEED_MARKER_EMAIL)) {
-            log.info("Dev seed data already present, skipping base seed.");
+        referenceDataSeeder.seed();
+        devHomeServiceSeeder.seed();
+
+        if (userRepository.existsByEmail(SEED_HOST_EMAIL)) {
+            log.info("Dev seed data already present, skipping demo users/listings.");
             seedKtmData();
             return;
         }
 
         log.info("Seeding dev data...");
-        List<Amenity> amenities = seedAmenities();
-        User admin = seedAdmin();
-        User hostOne = seedUser("Ramesh Karki", "ramesh@hamrospace.dev", "+977-9800000001",
+        List<Amenity> amenities = amenityRepository.findByActiveTrue();
+        User hostOne = seedUser("Ramesh Karki", SEED_HOST_EMAIL, "+977-9800000001",
                 "Local host in Biratnagar with clean and affordable rooms.", AddressType.HOME,
                 "Main Road, Biratnagar-10, Morang");
         User hostTwo = seedUser("Sita Gurung", "sita@hamrospace.dev", "+977-9800000002",
@@ -77,8 +88,8 @@ public class DevDataSeeder implements CommandLineRunner {
         seedListingsForHost(hostTwo, hostTwoTemplates(), amenities, 100);
         seedKtmData();
 
-        log.info("Dev seed complete: admin={}, users=2, listings={}, amenities={}",
-                admin.getEmail(), listingRepository.count(), amenityRepository.count());
+        log.info("Dev seed complete: users={}, listings={}, amenities={}",
+                userRepository.count(), listingRepository.count(), amenityRepository.count());
     }
 
     private void seedKtmData() {
@@ -86,10 +97,7 @@ public class DevDataSeeder implements CommandLineRunner {
         if (userRepository.existsByEmail(ktmHostEmail)) {
             return;
         }
-        List<Amenity> amenities = amenityRepository.findAll();
-        if (amenities.isEmpty()) {
-            amenities = seedAmenities();
-        }
+        List<Amenity> amenities = amenityRepository.findByActiveTrue();
         User ktmHost = seedUser("Prakash Shrestha", ktmHostEmail, "+977-9841000101",
                 "Verified host offering rooms and flats across Kathmandu Valley.", AddressType.HOME,
                 "New Baneshwor, Kathmandu-10");
@@ -131,7 +139,7 @@ public class DevDataSeeder implements CommandLineRunner {
             listing.setHost(ktmHost);
             listing.setTitle(k.title());
             listing.setSlug(slugify(k.title()) + "-" + idx);
-            listing.setDescription(k.title() + " with 24/7 water supply, high-speed Wi-Fi, and easy access to public transport.");
+            listing.setDescription(k.title() + " with 24/7 water supply, high-speed WiFi, and easy access to public transport.");
             listing.setTagline("Verified Kathmandu Valley stay");
             listing.setHouseRules(new ArrayList<>(List.of("No loud music after 10 PM", "Keep common areas clean")));
             listing.setRent(BigDecimal.valueOf(k.rent()));
@@ -148,41 +156,19 @@ public class DevDataSeeder implements CommandLineRunner {
             listing.setPhoneNumber("+977-9841000101");
             listing.setWhatsappNumber("+977-9841000101");
             listing.setVerified(true);
-            listing.setMaxGuests(2);
-            listing.setBedrooms(1);
-            listing.setBeds(1);
-            listing.setBathrooms(1.0);
-            listing.setPropertyType(k.prop());
-            listing.setRoomType(k.room());
+            listing.setListingType(requireListingType(typeCode(k.prop())));
+            listing.setPurpose(ListingPurpose.FOR_RENT);
+            listing.setSpecifications(specifications(2, 1, 1, 1.0, null, k.room()));
             listing.setAvailableFrom(Instant.now().minus(5, ChronoUnit.DAYS));
             listing.setMinStayMonths(1);
             listing.setAvailable(true);
             listing.setActive(true);
-            listing.setAmenities(pickAmenities(amenities, List.of("Wi-Fi", "24/7 Water")));
+            listing.setAmenities(pickAmenities(amenities, List.of("WiFi", "24/7 Water")));
             addImage(listing, k.img(), k.title(), 0);
             listingRepository.save(listing);
             idx++;
         }
         log.info("Seeded {} Kathmandu Valley listings.", items.size());
-    }
-
-    private User seedAdmin() {
-        User user = baseUser("admin@hamrospace.dev", UserRole.ADMIN, SubscriptionType.PAID);
-        user.setEmailVerified(true);
-        user.setEmailVerifiedAt(Instant.now().minus(30, ChronoUnit.DAYS));
-        user.setTermsAcceptedAt(Instant.now().minus(30, ChronoUnit.DAYS));
-
-        Profile profile = new Profile();
-        profile.setFullName("HamroSpace Admin");
-        profile.setPhoneNumber("+977-9800000000");
-        profile.setAddress("Biratnagar, Morang, Nepal");
-        profile.setBio("Platform administrator account for local development.");
-        profile.setPreferredLanguage(PreferredLanguage.ENGLISH);
-        profile.setUiTheme(UiTheme.SYSTEM);
-        profile.setProfileImageUrl("https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=256&h=256&fit=crop&crop=face");
-        user.setProfile(profile);
-
-        return userRepository.save(user);
     }
 
     private User seedUser(String fullName, String email, String phone, String bio,
@@ -215,43 +201,6 @@ public class DevDataSeeder implements CommandLineRunner {
         return user;
     }
 
-    private List<Amenity> seedAmenities() {
-        List<AmenitySeed> seeds = List.of(
-                new AmenitySeed("WiFi", "High-speed internet", AmenityCategory.UTILITY, true),
-                new AmenitySeed("24/7 Water", "Reliable water supply", AmenityCategory.UTILITY, true),
-                new AmenitySeed("Electricity Backup", "Inverter or backup power", AmenityCategory.UTILITY, false),
-                new AmenitySeed("Hot Water", "Geyser or solar hot water", AmenityCategory.COMFORT, true),
-                new AmenitySeed("Air Conditioning", "AC cooling", AmenityCategory.COMFORT, false),
-                new AmenitySeed("Furnished", "Basic furniture included", AmenityCategory.COMFORT, true),
-                new AmenitySeed("Kitchen", "Kitchen access or private kitchen", AmenityCategory.COMFORT, true),
-                new AmenitySeed("Parking", "Bike or car parking", AmenityCategory.CONVENIENCE, true),
-                new AmenitySeed("Laundry", "Laundry/washing area", AmenityCategory.CONVENIENCE, false),
-                new AmenitySeed("Pet Friendly", "Pets allowed", AmenityCategory.CONVENIENCE, false),
-                new AmenitySeed("CCTV", "Security camera coverage", AmenityCategory.SAFETY, true),
-                new AmenitySeed("Security Guard", "On-site security", AmenityCategory.SAFETY, false),
-                new AmenitySeed("Fire Extinguisher", "Fire safety equipment", AmenityCategory.SAFETY, false),
-                new AmenitySeed("Balcony", "Private or shared balcony", AmenityCategory.COMFORT, false)
-        );
-
-        List<Amenity> result = new ArrayList<>();
-        for (AmenitySeed seed : seeds) {
-            Amenity amenity = amenityRepository.findByActiveTrue().stream()
-                    .filter(a -> a.getName().equalsIgnoreCase(seed.name()))
-                    .findFirst()
-                    .orElseGet(() -> {
-                        Amenity a = new Amenity();
-                        a.setName(seed.name());
-                        a.setDescription(seed.description());
-                        a.setCategory(seed.category());
-                        a.setFeatured(seed.featured());
-                        a.setActive(true);
-                        return amenityRepository.save(a);
-                    });
-            result.add(amenity);
-        }
-        return result;
-    }
-
     private void seedListingsForHost(User host, List<ListingSeed> templates, List<Amenity> amenities, int slugOffset) {
         int index = 0;
         for (ListingSeed template : templates) {
@@ -277,13 +226,11 @@ public class DevDataSeeder implements CommandLineRunner {
                     ? host.getProfile().getPhoneNumber() : "+977-9800000000");
             listing.setWhatsappNumber(host.getProfile() != null ? host.getProfile().getPhoneNumber() : null);
             listing.setVerified(template.verified());
-            listing.setMaxGuests(template.maxGuests());
-            listing.setBedrooms(template.bedrooms());
-            listing.setBeds(template.beds());
-            listing.setBathrooms(template.bathrooms());
-            listing.setAreaSqFt(template.areaSqFt());
-            listing.setPropertyType(template.propertyType());
-            listing.setRoomType(template.roomType());
+            listing.setListingType(requireListingType(typeCode(template.propertyType())));
+            listing.setPurpose(ListingPurpose.FOR_RENT);
+            listing.setSpecifications(specifications(
+                    template.maxGuests(), template.bedrooms(), template.beds(), template.bathrooms(),
+                    template.areaSqFt(), template.roomType()));
             listing.setAvailableFrom(Instant.now().minus(template.availableFromDaysAgo(), ChronoUnit.DAYS));
             listing.setMinStayMonths(template.minStayMonths());
             listing.setAvailable(template.available());
@@ -298,6 +245,47 @@ public class DevDataSeeder implements CommandLineRunner {
             listingRepository.save(listing);
             index++;
         }
+    }
+
+    private String typeCode(PropertyType propertyType) {
+        if (propertyType == null) {
+            return "FLAT_APARTMENT";
+        }
+        return switch (propertyType) {
+            case APARTMENT, FLAT -> "FLAT_APARTMENT";
+            case ROOM -> "ROOM";
+            case HOUSE -> "HOUSE";
+            case SHUTTER -> "SHUTTER";
+        };
+    }
+
+    private ListingType requireListingType(String code) {
+        return listingTypeRepository.findByCodeAndDeletedAtIsNull(code)
+                .orElseThrow(() -> new IllegalStateException("Missing seeded listing type: " + code));
+    }
+
+    private Map<String, Object> specifications(int maxGuests, int bedrooms, int beds, double bathrooms,
+            Integer areaSqFt, RoomType roomType) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        if (maxGuests > 0) {
+            values.put("max_guests", maxGuests);
+        }
+        if (bedrooms > 0) {
+            values.put("bedrooms", bedrooms);
+        }
+        if (beds > 0) {
+            values.put("beds", beds);
+        }
+        if (bathrooms > 0) {
+            values.put("bathrooms", bathrooms);
+        }
+        if (areaSqFt != null && areaSqFt > 0) {
+            values.put("area_sqft", areaSqFt);
+        }
+        if (roomType != null) {
+            values.put("room_type", roomType.name());
+        }
+        return values;
     }
 
     private void addImage(Listing listing, String url, String altText, int order) {
@@ -722,9 +710,6 @@ public class DevDataSeeder implements CommandLineRunner {
                 status, rejectionReason, pricingType, verified, maxGuests, bedrooms, beds, bathrooms, areaSqFt,
                 propertyType, roomType, availableFromDaysAgo, minStayMonths, available, active,
                 averageRating, reviewCount, amenityNames, houseRules, imageUrl, secondaryImageUrl);
-    }
-
-    private record AmenitySeed(String name, String description, AmenityCategory category, boolean featured) {
     }
 
     private record ListingSeed(

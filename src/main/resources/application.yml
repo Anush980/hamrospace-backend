@@ -1,10 +1,22 @@
 spring:
   application:
     name: HamroSpace
-  profiles:
-    active: prod
+  config:
+    import: optional:classpath:seed/initial-data.yml
+  # profiles:
+  #   active: prod
 
 app:
+  seed:
+    base:
+      enabled: false
+    dev:
+      enabled: false
+    overwrite: false
+    admin:
+      email: ${APP_SEED_ADMIN_EMAIL:}
+      password: ${APP_SEED_ADMIN_PASSWORD:}
+      name: ${APP_SEED_ADMIN_NAME:HamroSpace Admin}
   booking:
     # Platform fee kept by app (fixed amount in NPR). Set 0 for free bookings.
     platform-fee: 0
