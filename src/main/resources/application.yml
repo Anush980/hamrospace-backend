@@ -7,8 +7,8 @@ spring:
       password: ${MONITORING_PASSWORD:}
   config:
     import: optional:classpath:seed/initial-data.yml
-  # profiles:
-  #   active: prod
+  profiles:
+    active: ${ACTIVE_PROFILE:dev}
 
 app:
   seed:
