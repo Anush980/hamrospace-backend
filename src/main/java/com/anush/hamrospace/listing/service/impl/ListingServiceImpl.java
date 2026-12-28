@@ -54,6 +54,8 @@ import com.anush.hamrospace.user.entity.User;
 import com.anush.hamrospace.user.enums.UserRole;
 import com.anush.hamrospace.user.repository.UserRepository;
 
+import com.anush.hamrospace.monitoring.MonitoringMetrics;
+
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -79,6 +81,7 @@ public class ListingServiceImpl implements ListingService {
     private final ListingMetadataValidator metadataValidator;
     private final ListingInquiryRepository inquiryRepository;
     private final SpatialUtils spatialUtils;
+    private final MonitoringMetrics monitoringMetrics;
 
     @Override
     @Transactional(readOnly = true)
@@ -166,6 +169,7 @@ public class ListingServiceImpl implements ListingService {
 
         applySubmissionSourceAndContact(listing, host, request.isThirdPartyListing(), request.contactInfo(), true);
         Listing saved = listingRepository.save(listing);
+        monitoringMetrics.listingCreatedAfterCommit(request.purpose() == null ? null : request.purpose().name());
         return toDetailedResponse(saved);
     }
 

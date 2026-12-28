@@ -23,6 +23,8 @@ import com.anush.hamrospace.user.entity.User;
 import com.anush.hamrospace.user.enums.UserStatus;
 import com.anush.hamrospace.user.repository.UserRepository;
 
+import com.anush.hamrospace.monitoring.MonitoringMetrics;
+
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -35,6 +37,7 @@ public class AuthServiceImpl implements AuthService {
     private final TokenLifeCycleService tokenLifeCycleService;
     private final ApplicationEventPublisher eventPublisher;
     private final EmailVerificationService emailVerificationService;
+    private final MonitoringMetrics monitoringMetrics;
 
     @Override
     public AuthResponse register(RegisterRequest registerRequest) {
@@ -67,24 +70,32 @@ public class AuthServiceImpl implements AuthService {
                         token));
 
         // we keep the short lived refresh token during registration
-        return tokenLifeCycleService.issueTokenPair(savedUser, false);
+        AuthResponse response = tokenLifeCycleService.issueTokenPair(savedUser, false);
+        monitoringMetrics.registrationAfterCommit();
+        return response;
     }
 
     @Override
     public AuthResponse login(LoginRequest loginRequest) {
 
-        User user = userRepository.findByEmailWithProfile(loginRequest.email())
-                .orElseThrow(() -> new UnauthorizedAccessException("Invalid email or password"));
+        User user = userRepository.findByEmailWithProfile(loginRequest.email()).orElse(null);
+        if (user == null) {
+            monitoringMetrics.loginFailure("invalid_credentials");
+            throw new UnauthorizedAccessException("Invalid email or password");
+        }
 
         if (!passwordEncoder.matches(loginRequest.password(), user.getPassword())) {
+            monitoringMetrics.loginFailure("invalid_credentials");
             throw new UnauthorizedAccessException("Invalid email or password");
         }
 
         if (user.getStatus() == UserStatus.SUSPENDED) {
+            monitoringMetrics.loginFailure("suspended");
             throw new UnauthorizedAccessException("Your account has been temporarily suspended");
         }
 
         if (user.getStatus() == UserStatus.BLOCKED) {
+            monitoringMetrics.loginFailure("blocked");
             throw new UnauthorizedAccessException("Your account has been blocked");
         }
 

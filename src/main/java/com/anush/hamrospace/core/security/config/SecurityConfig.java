@@ -1,8 +1,14 @@
 package com.anush.hamrospace.core.security.config;
 
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.provisioning.InMemoryUserDetailsManager;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -40,6 +46,33 @@ public class SecurityConfig {
     private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
 
     @Bean
+    @Order(1)
+    public SecurityFilterChain managementFilterChain(HttpSecurity http,
+            @Value("${app.monitoring.username:prometheus}") String username,
+            @Value("${app.monitoring.password:}") String password,
+            PasswordEncoder passwordEncoder) throws Exception {
+        http.csrf(csrf -> csrf.disable())
+                .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
+        if (password == null || password.isBlank()) {
+            // Metrics endpoint is disabled until MONITORING_PASSWORD is configured.
+            return http.securityMatcher("/actuator/**")
+                    .authorizeHttpRequests(auth -> auth.anyRequest().denyAll())
+                    .httpBasic(basic -> basic.realmName("HamroSpace Management"))
+                    .build();
+        }
+        UserDetails monitoringUser = User.withUsername(username)
+                .password(passwordEncoder.encode(password))
+                .roles("MONITORING")
+                .build();
+        return http.securityMatcher("/actuator/**")
+                .userDetailsService(new InMemoryUserDetailsManager(monitoringUser))
+                .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
+                .httpBasic(basic -> basic.realmName("HamroSpace Management"))
+                .build();
+    }
+
+    @Bean
+    @Order(2)
     public SecurityFilterChain filterChain(HttpSecurity http,
             @Qualifier("corsConfigurationSource") CorsConfigurationSource corsConfigSource) throws Exception {
         http.cors(cors -> cors.configurationSource(corsConfigSource))

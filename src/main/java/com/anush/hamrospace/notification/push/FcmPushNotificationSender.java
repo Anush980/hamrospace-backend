@@ -20,6 +20,8 @@ import org.springframework.web.client.RestClient;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import com.anush.hamrospace.monitoring.MonitoringMetrics;
+
 import io.jsonwebtoken.Jwts;
 import lombok.extern.slf4j.Slf4j;
 
@@ -34,6 +36,7 @@ public class FcmPushNotificationSender implements PushNotificationSender {
     private final ObjectMapper objectMapper;
     private final String projectId;
     private final String clientEmail;
+    private final MonitoringMetrics monitoringMetrics;
     private final String tokenUri;
     private final PrivateKey privateKey;
 
@@ -42,7 +45,9 @@ public class FcmPushNotificationSender implements PushNotificationSender {
 
     public FcmPushNotificationSender(
             ObjectMapper objectMapper,
+            MonitoringMetrics monitoringMetrics,
             @Value("${app.push.fcm.service-account-file}") String serviceAccountFile) {
+        this.monitoringMetrics = monitoringMetrics;
         this.restClient = RestClient.builder().build();
         this.objectMapper = objectMapper;
         try {
@@ -71,6 +76,7 @@ public class FcmPushNotificationSender implements PushNotificationSender {
         try {
             accessToken = getAccessToken();
         } catch (Exception e) {
+            monitoringMetrics.notificationFailure("push");
             log.warn("Failed to obtain FCM access token: {}", e.getMessage());
             return;
         }

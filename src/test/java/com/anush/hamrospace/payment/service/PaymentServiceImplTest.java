@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -36,6 +37,7 @@ import com.anush.hamrospace.core.exception.http.AccessDeniedException;
 import com.anush.hamrospace.core.exception.http.ConflictException;
 import com.anush.hamrospace.core.security.user.UserPrincipal;
 import com.anush.hamrospace.listing.entity.Listing;
+import com.anush.hamrospace.monitoring.MonitoringMetrics;
 import com.anush.hamrospace.payment.dto.request.PaymentInitiateRequest;
 import com.anush.hamrospace.payment.dto.response.PaymentInitiateResponse;
 import com.anush.hamrospace.payment.dto.response.PaymentVerificationResponse;
@@ -79,6 +81,8 @@ class PaymentServiceImplTest {
     private KhaltiProperties khaltiProperties;
     @Mock
     private BookingExpiryService bookingExpiryService;
+    @Mock
+    private MonitoringMetrics monitoringMetrics;
 
     @InjectMocks
     private PaymentServiceImpl service;
@@ -167,6 +171,7 @@ class PaymentServiceImplTest {
         assertThat(booking.getBookingFeePaidAt()).isNotNull();
         assertThat(booking.getPaymentMethod()).isEqualTo(com.anush.hamrospace.common.enums.PaymentMethod.KHALTI);
 
+        verify(monitoringMetrics).paymentResultAfterCommit(true);
         ArgumentCaptor<BookingPaymentCompletedEvent> eventCaptor = ArgumentCaptor.forClass(BookingPaymentCompletedEvent.class);
         verify(eventPublisher).publishEvent(eventCaptor.capture());
         assertThat(eventCaptor.getValue().bookingId()).isEqualTo(BOOKING_ID);
@@ -223,6 +228,7 @@ class PaymentServiceImplTest {
         assertThat(response.status()).isEqualTo(PaymentTransactionStatus.SUCCESS);
         verify(gatewayRegistry, never()).get(any());
         verify(eventPublisher, never()).publishEvent(any());
+        verify(monitoringMetrics, never()).paymentResultAfterCommit(any(Boolean.class));
     }
 
     @Test
@@ -256,6 +262,23 @@ class PaymentServiceImplTest {
         assertThat(response.status()).isEqualTo(PaymentTransactionStatus.CANCELLED);
         assertThat(booking.getBookingFeeStatus()).isEqualTo(BookingFeeStatus.PENDING);
         verify(eventPublisher, never()).publishEvent(any());
+        verify(monitoringMetrics).paymentResultAfterCommit(false);
+    }
+
+    @Test
+    void repeatedFailureCallbackDoesNotCountPaymentFailureTwice() {
+        Booking booking = pendingBooking();
+        Payment payment = pendingPayment(booking);
+        when(paymentRepository.findByIdForUpdate(PAYMENT_ID)).thenReturn(Optional.of(payment));
+        when(gatewayRegistry.get(PaymentGatewayType.KHALTI)).thenReturn(gatewayClient);
+        when(gatewayClient.verify(any(PaymentVerificationCommand.class)))
+                .thenReturn(new PaymentVerificationResult(false, "User canceled", null, new BigDecimal("50.00"), "NPR", "{}", "Khalti payment status: User canceled"));
+        when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.verifyPayment(PAYMENT_ID);
+        service.verifyPayment(PAYMENT_ID);
+
+        verify(monitoringMetrics, times(1)).paymentResultAfterCommit(false);
     }
 
     @Test

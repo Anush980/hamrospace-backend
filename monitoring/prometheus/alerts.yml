@@ -1,0 +1,84 @@
+groups:
+  - name: hamrospace
+    rules:
+      - alert: AppDown
+        expr: up{job="hamrospace"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "HamroSpace application is down"
+          description: "Prometheus cannot scrape the HamroSpace metrics endpoint on {{ $labels.instance }}."
+
+      - alert: HighErrorRate
+        expr: |
+          sum(rate(http_server_requests_seconds_count{job="hamrospace",status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(http_server_requests_seconds_count{job="hamrospace"}[5m])), 1)
+          > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High HTTP 5xx error rate"
+          description: "The 5xx error ratio is above 5% over the last 5 minutes."
+
+      - alert: SlowResponses
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(http_server_requests_seconds_bucket{job="hamrospace"}[5m])) by (le)
+          ) > 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Slow HTTP responses"
+          description: "The p95 response time is above 1 second over the last 5 minutes."
+
+      - alert: DbPoolExhausted
+        expr: |
+          sum(hikaricp_connections_pending{job="hamrospace"}) > 0
+          or
+          (
+            sum(hikaricp_connections_active{job="hamrospace"})
+            /
+            clamp_min(sum(hikaricp_connections_max{job="hamrospace"}), 1)
+          ) > 0.9
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Database connection pool is exhausted"
+          description: "HikariCP has pending connection requests or is over 90% utilized."
+
+      - alert: DatabaseDown
+        expr: hamrospace_database_up{job="hamrospace"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PostgreSQL is unreachable from HamroSpace"
+          description: "The application PostgreSQL health check (SELECT 1) is failing."
+
+      - alert: LowDiskSpace
+        expr: |
+          (
+            node_filesystem_avail_bytes{job="node",mountpoint="/"}
+            /
+            node_filesystem_size_bytes{job="node",mountpoint="/"}
+          ) < 0.10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Low host disk space"
+          description: "The root filesystem has less than 10% free space."
+
+      - alert: PaymentFailures
+        expr: increase(hamrospace_payments_total{job="hamrospace",result="failure"}[10m]) > 3
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Payment failures detected"
+          description: "More than 3 payment failures occurred in the last 10 minutes."

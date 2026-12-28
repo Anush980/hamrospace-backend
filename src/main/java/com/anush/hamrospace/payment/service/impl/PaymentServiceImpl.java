@@ -39,6 +39,8 @@ import com.anush.hamrospace.payment.gateway.PaymentVerificationResult;
 import com.anush.hamrospace.payment.repository.PaymentRepository;
 import com.anush.hamrospace.payment.service.PaymentService;
 
+import com.anush.hamrospace.monitoring.MonitoringMetrics;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -59,6 +61,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final KhaltiProperties khaltiProperties;
     private final BookingFeeCalculator feeCalculator;
     private final BookingExpiryService bookingExpiryService;
+    private final MonitoringMetrics monitoringMetrics;
 
     @Override
     public PaymentInitiateResponse initiateBookingFeePayment(UUID bookingId, PaymentInitiateRequest request) {
@@ -194,16 +197,25 @@ public class PaymentServiceImpl implements PaymentService {
 
         Booking booking = payment.getBooking();
         if (booking == null || booking.getDeletedAt() != null) {
+            boolean changed = payment.getStatus() != PaymentTransactionStatus.FAILED;
             payment.setStatus(PaymentTransactionStatus.FAILED);
             payment.setFailureReason("Booking not found for payment");
             paymentRepository.save(payment);
+            if (changed) {
+                monitoringMetrics.paymentResultAfterCommit(false);
+            }
             throw new ResourceNotFoundException("Booking not found for payment");
         }
 
         if (!result.success()) {
-            payment.setStatus(mapFailureStatus(result.status()));
+            PaymentTransactionStatus failureStatus = mapFailureStatus(result.status());
+            boolean changed = payment.getStatus() != failureStatus;
+            payment.setStatus(failureStatus);
             payment.setFailureReason(result.failureReason());
             paymentRepository.save(payment);
+            if (changed) {
+                monitoringMetrics.paymentResultAfterCommit(false);
+            }
             return toVerificationResponse(payment, result.failureReason() == null ? "Payment not completed" : result.failureReason());
         }
 
@@ -225,6 +237,7 @@ public class PaymentServiceImpl implements PaymentService {
         bookingRepository.save(booking);
 
         if (transitionedToSuccess) {
+            monitoringMetrics.paymentResultAfterCommit(true);
             publishPaymentCompletedEvent(payment, booking);
         }
 
