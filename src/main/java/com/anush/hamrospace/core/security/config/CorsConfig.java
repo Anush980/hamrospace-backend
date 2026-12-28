@@ -20,7 +20,15 @@ public class CorsConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
 
-        config.setAllowedOrigins(corsProperties.getAllowedOrigins());
+        List<String> origins = corsProperties.getAllowedOrigins() == null ? List.of()
+                : corsProperties.getAllowedOrigins().stream()
+                        .filter(origin -> origin != null && !origin.isBlank())
+                        .map(origin -> origin.trim().replaceAll("/+$", ""))
+                        .toList();
+        if (origins.stream().anyMatch(origin -> origin.equals("*"))) {
+            throw new IllegalStateException("CORS wildcard origin is not allowed; set explicit origins in CORS_ORIGINS");
+        }
+        config.setAllowedOrigins(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With"));
         config.setAllowCredentials(true);
