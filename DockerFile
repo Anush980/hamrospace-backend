@@ -2,6 +2,8 @@ FROM maven:3.9-eclipse-temurin-25 AS BUILDER
 
 WORKDIR /app
 
+COPY maven-settings.xml /usr/share/maven/conf/settings.xml
+
 COPY pom.xml .
 RUN mvn dependency:go-offline
 
