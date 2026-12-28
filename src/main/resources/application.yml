@@ -36,6 +36,10 @@ app:
 
   listing:
     report-alert-threshold: ${LISTING_REPORT_ALERT_THRESHOLD:20}
+  android-release:
+    package-name: ${ANDROID_PACKAGE_NAME:com.anush.hamrospace}
+    cert-sha256: ${ANDROID_RELEASE_CERT_SHA256:}
+    max-size-bytes: ${ANDROID_APK_MAX_SIZE_BYTES:157286400}
   monitoring:
     username: ${MONITORING_USERNAME:prometheus}
     password: ${MONITORING_PASSWORD:}

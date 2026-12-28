@@ -32,6 +32,10 @@ public final class PublicPaths {
             ApiPath.VERSION + ApiPath.PUBLIC + "/**",
             ApiPath.VERSION + ApiPath.LISTING_TYPES + "/**",
 
+            // Public, current published APK release only
+            "/v1/app-releases/current",
+            "/v1/app-releases/current/",
+
             // Public, read-only review listing for a listing (POST /v1/reviews stays authenticated)
             ApiPath.VERSION + "/reviews/listing/**",
 
