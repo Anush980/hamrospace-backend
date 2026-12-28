@@ -91,7 +91,7 @@ app:
     issuer: ${JWT_ISSUER:HamroSpace}
 
   cors:
-    allowed-origins: ${CORS_ORIGINS}
+    allowed-origins: ${CORS_ORIGINS:http://localhost:5173},https://hamrospace.vercel.app
 
   email:
     from-address: ${EMAIL_FROM}
