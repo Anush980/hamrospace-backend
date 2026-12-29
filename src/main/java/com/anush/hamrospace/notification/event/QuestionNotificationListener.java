@@ -23,7 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class QuestionNotificationListener {
 
-    private static final String REFERENCE_TYPE = "LISTING_QUESTION";
+    private static final String REFERENCE_TYPE = "LISTING";
     private static final int SNIPPET_LENGTH = 140;
 
     private final NotificationService notificationService;
@@ -42,10 +42,10 @@ public class QuestionNotificationListener {
                     title,
                     message,
                     REFERENCE_TYPE,
-                    event.questionId());
+                    event.listingId());
 
-            log.info("Created question notification recipient={} question={}",
-                    event.recipientId(), event.questionId());
+            log.info("Created question notification recipient={} question={} listing={}",
+                    event.recipientId(), event.questionId(), event.listingId());
         } catch (Exception ex) {
             // Notification delivery must not roll back the question.
             log.warn("Failed to notify host {} about question {}: {}",
@@ -67,10 +67,10 @@ public class QuestionNotificationListener {
                     title,
                     message,
                     REFERENCE_TYPE,
-                    event.questionId());
+                    event.listingId());
 
-            log.info("Created question reply notification recipient={} question={}",
-                    event.recipientId(), event.questionId());
+            log.info("Created question reply notification recipient={} question={} listing={}",
+                    event.recipientId(), event.questionId(), event.listingId());
         } catch (Exception ex) {
             log.warn("Failed to notify asker {} about reply on question {}: {}",
                     event.recipientId(), event.questionId(), ex.getMessage());
