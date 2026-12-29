@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
@@ -34,6 +35,7 @@ import com.anush.hamrospace.booking.dto.response.BookingDetailedResponse;
 import com.anush.hamrospace.booking.dto.response.BookingSummaryResponse;
 import com.anush.hamrospace.booking.enums.BookingFeeStatus;
 import com.anush.hamrospace.booking.enums.BookingStatus;
+import com.anush.hamrospace.booking.enums.BookingUserFilter;
 import com.anush.hamrospace.booking.service.BookingService;
 import com.anush.hamrospace.common.dto.response.PageResponse;
 import com.anush.hamrospace.common.enums.PaymentMethod;
@@ -81,9 +83,14 @@ class BookingControllerTest {
         when(service.getAdminBookings(any(BookingFilterRequest.class), any(PaginationRequest.class)))
                 .thenReturn(page);
 
+        UUID userId = UUID.randomUUID();
         mockMvc.perform(get("/v1/bookings/admin")
                         .param("bookingStatus", "ACCEPTED")
                         .param("bookingFeeStatus", "PENDING")
+                        .param("userId", userId.toString())
+                        .param("userMatch", "HOST")
+                        .param("createdFrom", "2026-12-01")
+                        .param("createdTo", "2026-12-05")
                         .param("pageSize", "10"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
@@ -92,6 +99,10 @@ class BookingControllerTest {
         verify(service).getAdminBookings(filterCaptor.capture(), any(PaginationRequest.class));
         assertThat(filterCaptor.getValue().bookingStatus()).isEqualTo(BookingStatus.ACCEPTED);
         assertThat(filterCaptor.getValue().bookingFeeStatus()).isEqualTo(BookingFeeStatus.PENDING);
+        assertThat(filterCaptor.getValue().userId()).isEqualTo(userId);
+        assertThat(filterCaptor.getValue().userMatch()).isEqualTo(BookingUserFilter.HOST);
+        assertThat(filterCaptor.getValue().createdFrom()).isEqualTo(LocalDate.of(2026, 12, 1));
+        assertThat(filterCaptor.getValue().createdTo()).isEqualTo(LocalDate.of(2026, 12, 5));
     }
 
     @Test

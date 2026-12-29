@@ -752,6 +752,21 @@ class BookingServiceImplTest {
     }
 
     @Test
+    void getBookingByIdAllowsAdmin() {
+        UUID adminId = UUID.randomUUID();
+        UserPrincipal principal = new UserPrincipal(
+                adminId, "admin@example.com", UserRole.ADMIN, UserStatus.ACTIVE);
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
+        Booking booking = booking(BookingStatus.PENDING, BookingFeeStatus.PENDING);
+        BookingDetailedResponse expected = mock(BookingDetailedResponse.class);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingMapper.toDetailedResponse(booking)).thenReturn(expected);
+
+        assertThat(service.getBookingById(BOOKING_ID)).isSameAs(expected);
+    }
+
+    @Test
     void getBookingByIdDeniesUnrelatedUser() {
         authenticate(OTHER_USER_ID);
         Booking booking = booking(BookingStatus.PENDING, BookingFeeStatus.PENDING);
