@@ -1,6 +1,9 @@
 spring:
   application:
     name: HamroSpace
+  # Migrations are opt-in: only the prod profile enables Flyway (dev/tests use ddl-auto).
+  flyway:
+    enabled: false
   security:
     user:
       name: ${MONITORING_USERNAME:prometheus}
