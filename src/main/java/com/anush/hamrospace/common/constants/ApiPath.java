@@ -54,6 +54,7 @@ public class ApiPath {
     public static final String HOME_SERVICES="/home-services";
 
     public static final String REVIEW= "/reviews";
+    public static final String QUESTION = "/questions";
     public static final String BOOKMARK = "/bookmarks";
     public static final String NOTIFICATION = "/notifications";
 

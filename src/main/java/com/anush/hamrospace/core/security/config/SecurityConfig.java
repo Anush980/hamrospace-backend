@@ -91,6 +91,13 @@ public class SecurityConfig {
                                 "/v1/listings/*", "/api/v1/listings/*",
                                 "/v1/recommendations/home", "/v1/recommendations/home/",
                                 "/v1/amenities", "/v1/amenities/").permitAll()
+                        // Public listing Q&A: anyone (including guests) can read questions and host replies.
+                        .requestMatchers(HttpMethod.GET,
+                                ApiPath.VERSION + ApiPath.LISTING + "/*" + ApiPath.QUESTION,
+                                ApiPath.VERSION + ApiPath.LISTING + "/*" + ApiPath.QUESTION + "/",
+                                "/api" + ApiPath.VERSION + ApiPath.LISTING + "/*" + ApiPath.QUESTION,
+                                "/api" + ApiPath.VERSION + ApiPath.LISTING + "/*" + ApiPath.QUESTION + "/")
+                        .permitAll()
                         // Allow anonymous device token registration for promo/push (guest devices).
                         .requestMatchers(HttpMethod.POST,
                                 "/v1/notifications/devices", "/v1/notifications/devices/",
