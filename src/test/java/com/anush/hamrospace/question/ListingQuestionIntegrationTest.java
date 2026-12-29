@@ -102,7 +102,9 @@ class ListingQuestionIntegrationTest {
         List<Notification> hostNotifications = notificationsFor(host);
         assertThat(hostNotifications).hasSize(1);
         assertThat(hostNotifications.get(0).getType()).isEqualTo(NotificationType.LISTING_QUESTION_ASKED);
-        assertThat(hostNotifications.get(0).getReferenceId()).isEqualTo(asked.id());
+        // reference points at the listing so a tap deep-links to its Q&A section
+        assertThat(hostNotifications.get(0).getReferenceId()).isEqualTo(listing.getId());
+        assertThat(hostNotifications.get(0).getReferenceType()).isEqualTo("LISTING");
 
         // anybody (even anonymous) can read the listing's questions
         SecurityContextHolder.clearContext();
