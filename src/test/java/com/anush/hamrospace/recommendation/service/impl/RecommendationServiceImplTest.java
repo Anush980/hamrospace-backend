@@ -27,10 +27,10 @@ import com.anush.hamrospace.common.dto.response.PageResponse;
 import com.anush.hamrospace.common.pagination.PaginationRequest;
 import com.anush.hamrospace.core.exception.http.BadRequestException;
 import com.anush.hamrospace.listing.dto.request.ListingFilterRequest;
-import com.anush.hamrospace.listing.dto.response.ListingSummaryResponse;
+import com.anush.hamrospace.listing.dto.response.PublicListingSummaryResponse;
 import com.anush.hamrospace.listing.entity.Listing;
-import com.anush.hamrospace.listing.mapper.ListingMapper;
 import com.anush.hamrospace.listing.repository.ListingRepository;
+import com.anush.hamrospace.listing.service.PublicListingSummaryAssembler;
 import com.anush.hamrospace.listing.util.SpatialUtils;
 import com.anush.hamrospace.recommendation.algorithm.BestMatchScorer;
 import com.anush.hamrospace.recommendation.algorithm.ScoreBreakdown;
@@ -43,7 +43,7 @@ class RecommendationServiceImplTest {
     @Mock
     private ListingRepository listingRepository;
     @Mock
-    private ListingMapper listingMapper;
+    private PublicListingSummaryAssembler publicSummaryAssembler;
     @Mock
     private BestMatchScorer bestMatchScorer;
 
@@ -56,14 +56,14 @@ class RecommendationServiceImplTest {
         spatialUtils = new SpatialUtils();
         properties = new RecommendationProperties();
         service = new RecommendationServiceImpl(
-                listingRepository, listingMapper, spatialUtils, bestMatchScorer, properties);
+                listingRepository, publicSummaryAssembler, spatialUtils, bestMatchScorer, properties);
     }
 
     @Test
     void allModeReturnsUnscoredListingsUsingNormalPage() {
         Listing listing = listing();
-        ListingSummaryResponse summary = org.mockito.Mockito.mock(ListingSummaryResponse.class);
-        when(listingMapper.toSummaryResponse(listing)).thenReturn(summary);
+        PublicListingSummaryResponse summary = org.mockito.Mockito.mock(PublicListingSummaryResponse.class);
+        when(publicSummaryAssembler.toResponses(List.of(listing))).thenReturn(List.of(summary));
         when(listingRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenAnswer(invocation -> new PageImpl<>(List.of(listing), invocation.getArgument(1), 1));
 
@@ -83,8 +83,8 @@ class RecommendationServiceImplTest {
     void bestMatchModeSortsByWeightedScoreAndPaginates() {
         Listing low = listing();
         Listing high = listing();
-        ListingSummaryResponse highSummary = org.mockito.Mockito.mock(ListingSummaryResponse.class);
-        when(listingMapper.toSummaryResponse(high)).thenReturn(highSummary);
+        PublicListingSummaryResponse highSummary = org.mockito.Mockito.mock(PublicListingSummaryResponse.class);
+        when(publicSummaryAssembler.toResponses(List.of(high))).thenReturn(List.of(highSummary));
         when(bestMatchScorer.score(eq(low), isNull(), isNull())).thenReturn(breakdown(0.2));
         when(bestMatchScorer.score(eq(high), isNull(), isNull())).thenReturn(breakdown(0.9));
         when(listingRepository.findAll(any(Specification.class))).thenReturn(List.of(low, high));
@@ -106,10 +106,9 @@ class RecommendationServiceImplTest {
         Listing cheap = listing();
         cheap.setRent(BigDecimal.valueOf(9000));
 
-        ListingSummaryResponse cheapSummary = org.mockito.Mockito.mock(ListingSummaryResponse.class);
-        ListingSummaryResponse expensiveSummary = org.mockito.Mockito.mock(ListingSummaryResponse.class);
-        when(listingMapper.toSummaryResponse(cheap)).thenReturn(cheapSummary);
-        when(listingMapper.toSummaryResponse(expensive)).thenReturn(expensiveSummary);
+        PublicListingSummaryResponse cheapSummary = org.mockito.Mockito.mock(PublicListingSummaryResponse.class);
+        PublicListingSummaryResponse expensiveSummary = org.mockito.Mockito.mock(PublicListingSummaryResponse.class);
+        when(publicSummaryAssembler.toResponses(List.of(cheap, expensive))).thenReturn(List.of(cheapSummary, expensiveSummary));
         when(bestMatchScorer.score(any(Listing.class), any(), any())).thenReturn(breakdown(0.5));
         when(listingRepository.findAll(any(Specification.class))).thenReturn(List.of(expensive, cheap));
 
@@ -127,10 +126,9 @@ class RecommendationServiceImplTest {
         Listing cheap = listing();
         cheap.setRent(BigDecimal.valueOf(9000));
 
-        ListingSummaryResponse cheapSummary = org.mockito.Mockito.mock(ListingSummaryResponse.class);
-        ListingSummaryResponse expensiveSummary = org.mockito.Mockito.mock(ListingSummaryResponse.class);
-        when(listingMapper.toSummaryResponse(cheap)).thenReturn(cheapSummary);
-        when(listingMapper.toSummaryResponse(expensive)).thenReturn(expensiveSummary);
+        PublicListingSummaryResponse cheapSummary = org.mockito.Mockito.mock(PublicListingSummaryResponse.class);
+        PublicListingSummaryResponse expensiveSummary = org.mockito.Mockito.mock(PublicListingSummaryResponse.class);
+        when(publicSummaryAssembler.toResponses(List.of(expensive, cheap))).thenReturn(List.of(expensiveSummary, cheapSummary));
         when(bestMatchScorer.score(any(Listing.class), any(), any())).thenReturn(breakdown(0.5));
         when(listingRepository.findAll(any(Specification.class))).thenReturn(List.of(cheap, expensive));
 
@@ -158,10 +156,9 @@ class RecommendationServiceImplTest {
         Listing far = listing();
         far.setCoordinates(spatialUtils.createPoint(27.8, 85.4));
 
-        ListingSummaryResponse nearSummary = org.mockito.Mockito.mock(ListingSummaryResponse.class);
-        ListingSummaryResponse farSummary = org.mockito.Mockito.mock(ListingSummaryResponse.class);
-        when(listingMapper.toSummaryResponse(near)).thenReturn(nearSummary);
-        when(listingMapper.toSummaryResponse(far)).thenReturn(farSummary);
+        PublicListingSummaryResponse nearSummary = org.mockito.Mockito.mock(PublicListingSummaryResponse.class);
+        PublicListingSummaryResponse farSummary = org.mockito.Mockito.mock(PublicListingSummaryResponse.class);
+        when(publicSummaryAssembler.toResponses(List.of(near, far))).thenReturn(List.of(nearSummary, farSummary));
         when(bestMatchScorer.score(any(Listing.class), any(), any())).thenReturn(breakdown(0.5));
         when(listingRepository.findAll(any(Specification.class))).thenReturn(List.of(far, near));
 
