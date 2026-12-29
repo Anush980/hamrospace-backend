@@ -1,5 +1,7 @@
 package com.anush.hamrospace.booking.specification;
 
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -9,6 +11,7 @@ import org.springframework.util.StringUtils;
 
 import com.anush.hamrospace.booking.dto.request.BookingFilterRequest;
 import com.anush.hamrospace.booking.entity.Booking;
+import com.anush.hamrospace.booking.enums.BookingUserFilter;
 
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
@@ -24,9 +27,33 @@ public class BookingSpecification {
 
             List<Predicate> predicates = new ArrayList<>();
             predicates.add(cb.isNull(root.get("deletedAt")));
-            predicates.add(cb.equal(root.get("guest").get("id"), guestId));
+            if (guestId != null) {
+                predicates.add(cb.equal(root.get("guest").get("id"), guestId));
+            }
 
             if (filter != null) {
+                if (filter.userId() != null) {
+                    BookingUserFilter match = filter.userMatch() == null ? BookingUserFilter.EITHER : filter.userMatch();
+                    Predicate guestMatch = cb.equal(root.get("guest").get("id"), filter.userId());
+                    Join<Object, Object> listingJoin = root.join("listing", JoinType.LEFT);
+                    Predicate hostMatch = cb.equal(listingJoin.get("host").get("id"), filter.userId());
+                    predicates.add(switch (match) {
+                        case GUEST -> guestMatch;
+                        case HOST -> hostMatch;
+                        case EITHER -> cb.or(guestMatch, hostMatch);
+                    });
+                }
+                if (filter.createdFrom() != null || filter.createdTo() != null) {
+                    ZoneId nepal = ZoneId.of("Asia/Kathmandu");
+                    if (filter.createdFrom() != null) {
+                        Instant from = filter.createdFrom().atStartOfDay(nepal).toInstant();
+                        predicates.add(cb.greaterThanOrEqualTo(root.<Instant>get("createdAt"), from));
+                    }
+                    if (filter.createdTo() != null) {
+                        Instant toExclusive = filter.createdTo().plusDays(1).atStartOfDay(nepal).toInstant();
+                        predicates.add(cb.lessThan(root.<Instant>get("createdAt"), toExclusive));
+                    }
+                }
                 if (filter.bookingFeeStatus() != null) {
                     predicates.add(cb.equal(root.get("bookingFeeStatus"), filter.bookingFeeStatus()));
                 }

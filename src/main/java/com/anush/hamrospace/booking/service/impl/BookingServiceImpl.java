@@ -19,6 +19,7 @@ import com.anush.hamrospace.booking.dto.request.AdminSettlementTransferRequest;
 import com.anush.hamrospace.booking.dto.request.BookingCancelRequest;
 import com.anush.hamrospace.booking.dto.request.BookingCreateRequest;
 import com.anush.hamrospace.booking.dto.request.BookingFilterRequest;
+import com.anush.hamrospace.booking.dto.response.AdminBookingSummaryResponse;
 import com.anush.hamrospace.booking.dto.response.AdminSettlementResponse;
 import com.anush.hamrospace.booking.dto.response.BookingDetailedResponse;
 import com.anush.hamrospace.booking.dto.response.BookingSummaryResponse;
@@ -58,6 +59,7 @@ import com.anush.hamrospace.payment.repository.PaymentRepository;
 import com.anush.hamrospace.review.entity.Review;
 import com.anush.hamrospace.review.repository.ReviewRepository;
 import com.anush.hamrospace.user.entity.User;
+import com.anush.hamrospace.user.enums.UserRole;
 import com.anush.hamrospace.user.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -660,6 +662,38 @@ public class BookingServiceImpl implements BookingService {
 
     @Override
     @Transactional(readOnly = true)
+    public PageResponse<AdminBookingSummaryResponse> getAdminBookings(BookingFilterRequest filterRequest,
+            PaginationRequest paginationRequest) {
+        Pageable pageable = PaginationUtil.of(paginationRequest);
+        Specification<Booking> spec = BookingSpecification.buildSpecification(null, filterRequest);
+        Page<Booking> bookingPage = bookingRepository.findAll(spec, pageable);
+        return PageResponse.from(bookingPage, this::toAdminBookingSummary);
+    }
+
+    private AdminBookingSummaryResponse toAdminBookingSummary(Booking booking) {
+        var guest = booking.getGuest();
+        var listing = booking.getListing();
+        var profile = guest != null ? guest.getProfile() : null;
+        return new AdminBookingSummaryResponse(
+                booking.getId(),
+                listing != null ? listing.getId() : null,
+                booking.getListingTitleSnapshot() != null ? booking.getListingTitleSnapshot()
+                        : (listing != null ? listing.getTitle() : null),
+                profile != null ? profile.getFullName() : null,
+                guest != null ? guest.getEmail() : null,
+                listing != null ? listing.getName() : null,
+                listing != null ? listing.getPhoneNumber() : null,
+                booking.getTotalPrice(),
+                booking.getBookingFeeAmount(),
+                booking.getStatus(),
+                booking.getBookingFeeStatus(),
+                booking.getPaymentMethod(),
+                booking.getMoveInDate(),
+                booking.getCreatedAt());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public PageResponse<BookingSummaryResponse> getHostRequests(PaginationRequest paginationRequest) {
         UUID hostId = SecurityUtil.getCurrentUserId();
         Pageable pageable = PaginationUtil.of(paginationRequest);
@@ -678,7 +712,8 @@ public class BookingServiceImpl implements BookingService {
                 .filter(b -> b.getDeletedAt() == null)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found"));
 
-        if (!isGuest(booking, currentUserId) && !isHost(booking, currentUserId)) {
+        boolean admin = SecurityUtil.getCurrentUser().getRole() == UserRole.ADMIN;
+        if (!admin && !isGuest(booking, currentUserId) && !isHost(booking, currentUserId)) {
             throw new AccessDeniedException("You do not have access to this booking");
         }
 

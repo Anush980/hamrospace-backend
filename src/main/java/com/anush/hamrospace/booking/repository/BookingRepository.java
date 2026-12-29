@@ -8,6 +8,8 @@ import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -28,6 +30,10 @@ public interface BookingRepository extends AbstractRepository<Booking> {
     boolean existsByListingIdAndStatusIn(UUID listingId, Collection<BookingStatus> statuses);
 
     boolean existsByListingIdAndGuestIdAndStatusInAndDeletedAtIsNull(UUID listingId, UUID guestId, Collection<BookingStatus> statuses);
+
+    @Override
+    @EntityGraph(attributePaths = { "guest", "guest.profile", "listing", "listing.host" })
+    Page<Booking> findAll(Specification<Booking> spec, Pageable pageable);
 
     Page<Booking> findByListingHostIdAndDeletedAtIsNullAndStatusIn(UUID hostId, Collection<BookingStatus> statuses, Pageable pageable);
 
