@@ -32,6 +32,7 @@ import com.anush.hamrospace.listing.dto.request.ListingCreateRequest;
 import com.anush.hamrospace.listing.dto.request.ListingFilterRequest;
 import com.anush.hamrospace.listing.dto.request.ListingUpdateRequest;
 import com.anush.hamrospace.listing.dto.response.ListingSummaryResponse;
+import com.anush.hamrospace.listing.dto.response.PublicListingSummaryResponse;
 import com.anush.hamrospace.listing.enums.BookingMode;
 import com.anush.hamrospace.listing.enums.ListingPurpose;
 import com.anush.hamrospace.listing.enums.PricingType;
@@ -190,7 +191,7 @@ class ListingControllerTest {
     @Test
     void publicSearchDelegatesWithFiltersAndPagination() throws Exception {
         when(service.searchListingsPublic(any(ListingFilterRequest.class), any(PaginationRequest.class)))
-                .thenReturn(emptyPage());
+                .thenReturn(publicEmptyPage());
 
         mockMvc.perform(get("/v1/listings")
                 .param("keyword", "flat")
@@ -280,6 +281,18 @@ class ListingControllerTest {
                 new BigDecimal("1500.00"), PricingType.PER_MONTH, BookingMode.DIRECT,
                 ListingPurpose.FOR_RENT, null, List.of(), "Kathmandu", null, false, true,
                 BigDecimal.ZERO, 0, null, null, false, false, null);
+    }
+
+    private static PageResponse<PublicListingSummaryResponse> publicEmptyPage() {
+        return PageResponse.<PublicListingSummaryResponse>builder()
+                .content(List.of())
+                .page(0)
+                .size(10)
+                .totalElements(0)
+                .totalPages(0)
+                .hasNext(false)
+                .hasPrevious(false)
+                .build();
     }
 
     private static PageResponse<ListingSummaryResponse> emptyPage() {

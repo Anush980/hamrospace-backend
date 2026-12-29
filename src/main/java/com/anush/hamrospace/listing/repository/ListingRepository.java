@@ -1,10 +1,13 @@
 package com.anush.hamrospace.listing.repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -25,6 +28,14 @@ public interface ListingRepository extends AbstractRepository<Listing> {
 
     @Query(value = "select count(*) from listing l where jsonb_exists(l.specifications, :code)", nativeQuery = true)
     long countBySpecificationKey(@Param("code") String code);
+
+    @Override
+    @EntityGraph(attributePaths = { "listingType" })
+    Page<Listing> findAll(Specification<Listing> spec, Pageable pageable);
+
+    @Override
+    @EntityGraph(attributePaths = { "listingType" })
+    List<Listing> findAll(Specification<Listing> spec);
 
     Page<Listing> findByHostIdAndDeletedAtIsNull(UUID userId,Pageable pageable);
     long countByHostIdAndDeletedAtIsNull(UUID hostId);

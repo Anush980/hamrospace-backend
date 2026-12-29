@@ -22,6 +22,7 @@ import com.anush.hamrospace.listing.dto.request.ListingFilterRequest;
 import com.anush.hamrospace.listing.dto.request.ListingUpdateRequest;
 import com.anush.hamrospace.listing.dto.response.ListingDetailedResponse;
 import com.anush.hamrospace.listing.dto.response.ListingSummaryResponse;
+import com.anush.hamrospace.listing.dto.response.PublicListingSummaryResponse;
 import com.anush.hamrospace.listing.dto.request.ListingReportCreateRequest;
 import com.anush.hamrospace.listing.dto.response.ListingReportResponse;
 import com.anush.hamrospace.listing.service.ListingReportService;
@@ -85,7 +86,7 @@ public class ListingController {
 
     @GetMapping()
     @Operation(summary = "Search public listings")
-    public ApiResponse<PageResponse<ListingSummaryResponse>> searchListings(
+    public ApiResponse<PageResponse<PublicListingSummaryResponse>> searchListings(
             @Valid ListingFilterRequest filterRequest,
             @Valid PaginationRequest paginationRequest) {
         PaginationUtil.validate(paginationRequest);

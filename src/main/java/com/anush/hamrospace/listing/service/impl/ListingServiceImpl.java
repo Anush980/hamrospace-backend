@@ -46,6 +46,7 @@ import com.anush.hamrospace.listing.dto.request.ListingFilterRequest;
 import com.anush.hamrospace.listing.dto.request.ListingUpdateRequest;
 import com.anush.hamrospace.listing.dto.response.ListingDetailedResponse;
 import com.anush.hamrospace.listing.dto.response.ListingSummaryResponse;
+import com.anush.hamrospace.listing.dto.response.PublicListingSummaryResponse;
 import com.anush.hamrospace.listing.entity.Listing;
 import com.anush.hamrospace.listing.entity.ListingType;
 import com.anush.hamrospace.listing.enums.BookingMode;
@@ -58,6 +59,7 @@ import com.anush.hamrospace.listing.repository.ListingRepository;
 import com.anush.hamrospace.listing.repository.ListingTypeRepository;
 import com.anush.hamrospace.listing.service.ListingMetadataValidator;
 import com.anush.hamrospace.listing.service.ListingService;
+import com.anush.hamrospace.listing.service.PublicListingSummaryAssembler;
 import com.anush.hamrospace.listing.specification.ListingSpecification;
 import com.anush.hamrospace.listing.util.SpatialUtils;
 import com.anush.hamrospace.user.entity.User;
@@ -90,6 +92,7 @@ public class ListingServiceImpl implements ListingService {
     private final ListingMetadataMapper listingMetadataMapper;
     private final ListingTypeRepository listingTypeRepository;
     private final ListingMetadataValidator metadataValidator;
+    private final PublicListingSummaryAssembler publicSummaryAssembler;
     private final ListingInquiryRepository inquiryRepository;
     private final SpatialUtils spatialUtils;
     private final MonitoringMetrics monitoringMetrics;
@@ -110,14 +113,22 @@ public class ListingServiceImpl implements ListingService {
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<ListingSummaryResponse> searchListingsPublic(ListingFilterRequest filterRequest,
+    public PageResponse<PublicListingSummaryResponse> searchListingsPublic(ListingFilterRequest filterRequest,
             PaginationRequest paginationRequest) {
 
         Pageable pageable = PaginationUtil.of(paginationRequest);
         Specification<Listing> spec = ListingSpecification.buildSpecification(
                 null, filterRequest, centerPoint(filterRequest));
         Page<Listing> listingsPage = listingRepository.findAll(spec, pageable);
-        return PageResponse.from(listingsPage, this::toSummaryResponse);
+        return PageResponse.<PublicListingSummaryResponse>builder()
+                .content(publicSummaryAssembler.toResponses(listingsPage.getContent()))
+                .page(listingsPage.getNumber())
+                .size(listingsPage.getSize())
+                .totalElements(listingsPage.getTotalElements())
+                .totalPages(listingsPage.getTotalPages())
+                .hasNext(listingsPage.hasNext())
+                .hasPrevious(listingsPage.hasPrevious())
+                .build();
     }
 
     private Point centerPoint(ListingFilterRequest filter) {
@@ -134,6 +145,9 @@ public class ListingServiceImpl implements ListingService {
                 .orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
 
         ListingDetailedResponse response = toDetailedResponse(listing);
+        if (!canSeePrivateFields(listing)) {
+            response = response.withoutPrivateFields();
+        }
         if (listing.getBookingMode() != BookingMode.INQUIRY || hasCoordinateAccess(listing)) {
             return response;
         }
@@ -434,6 +448,17 @@ public class ListingServiceImpl implements ListingService {
             return array;
         }
         return node;
+    }
+
+    private boolean canSeePrivateFields(Listing listing) {
+        UUID viewerId = SecurityUtil.getCurrentUserIdOrNull();
+        if (viewerId == null) {
+            return false;
+        }
+        if (listing.getHost() != null && viewerId.equals(listing.getHost().getId())) {
+            return true;
+        }
+        return SecurityUtil.getCurrentUser().getRole() == UserRole.ADMIN;
     }
 
     private boolean hasCoordinateAccess(Listing listing) {
