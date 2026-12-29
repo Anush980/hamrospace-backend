@@ -1,8 +1,11 @@
--- Listing Q&A (questions and host replies)
--- Idempotent PostgreSQL DDL, matching the manual migration style used in this repo
--- (see manual_alter_updates.sql). Apply with: psql -d hamrospace -f listing_questions.sql
+-- Listing Q&A (questions and host replies).
+-- Flyway migration (classpath:db/migration). Applied automatically on prod/staging startup
+-- (spring.flyway.enabled=true there); dev and tests use ddl-auto from the JPA entities.
+--
+-- Deliberately not using IF NOT EXISTS: Flyway records this migration as applied, so a
+-- silently skipped CREATE TABLE would hide schema drift. The table must not pre-exist.
 
-CREATE TABLE IF NOT EXISTS listing_questions (
+CREATE TABLE listing_questions (
     id                UUID PRIMARY KEY,
     listing_id        UUID NOT NULL REFERENCES listing (id),
     author_id         UUID NOT NULL REFERENCES users (id),
@@ -20,16 +23,11 @@ CREATE TABLE IF NOT EXISTS listing_questions (
     updated_at        TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
--- Pagination / filter indexes. Partial indexes keep soft-deleted rows cheap to skip.
-CREATE INDEX IF NOT EXISTS idx_listing_questions_listing_created
+-- Pagination / filter indexes. The partial index serves the public list query.
+CREATE INDEX idx_listing_questions_listing_created
     ON listing_questions (listing_id, created_at DESC)
     WHERE deleted_at IS NULL;
 
-CREATE INDEX IF NOT EXISTS idx_listing_questions_listing
-    ON listing_questions (listing_id);
-
-CREATE INDEX IF NOT EXISTS idx_listing_questions_author
-    ON listing_questions (author_id);
-
-CREATE INDEX IF NOT EXISTS idx_listing_questions_created_at
-    ON listing_questions (created_at);
+CREATE INDEX idx_listing_questions_listing ON listing_questions (listing_id);
+CREATE INDEX idx_listing_questions_author ON listing_questions (author_id);
+CREATE INDEX idx_listing_questions_created_at ON listing_questions (created_at);

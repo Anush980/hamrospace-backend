@@ -14,6 +14,14 @@ spring:
     hibernate:
       ddl-auto: ${DDL_AUTO:validate}
 
+  # Schema migrations run before Hibernate validates the mapping.
+  # The existing schema is baselined at version 0, then real migrations apply on top.
+  flyway:
+    enabled: ${FLYWAY_ENABLED:true}
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    baseline-version: 0
+
   jackson:
     time-zone: UTC
     deserialization:
