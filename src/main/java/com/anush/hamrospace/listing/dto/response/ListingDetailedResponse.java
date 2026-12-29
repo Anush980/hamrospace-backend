@@ -6,12 +6,15 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import com.anush.hamrospace.amenity.dto.response.AmenityResponse;
 import com.anush.hamrospace.listing.enums.BookingMode;
 import com.anush.hamrospace.listing.enums.ListingPurpose;
 import com.anush.hamrospace.listing.enums.ListingStatus;
 import com.anush.hamrospace.listing.enums.PricingType;
 
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public record ListingDetailedResponse(
         UUID id,
         String title,
@@ -64,5 +67,14 @@ public record ListingDetailedResponse(
                 specifications, verified, availableFrom, minStayMonths, available, averageRating,
                 reviewCount, houseRules, coverImageUrl, images, amenities, host, createdAt, updatedAt,
                 rejectionReason, active, negotiable, idempotencyKey);
+    }
+
+    /** Hide owner/admin-only fields from public detail responses. */
+    public ListingDetailedResponse withoutPrivateFields() {
+        return new ListingDetailedResponse(
+                id, title, slug, description, tagline, rent, deposit, address, area, latitude, longitude,
+                status, pricingType, bookingMode, purpose, listingType, specifications, verified,
+                availableFrom, minStayMonths, available, averageRating, reviewCount, houseRules,
+                coverImageUrl, images, amenities, host, createdAt, updatedAt, null, active, negotiable, null);
     }
 }

@@ -22,8 +22,9 @@ import com.anush.hamrospace.common.pagination.PaginationUtil;
 import com.anush.hamrospace.core.exception.http.BadRequestException;
 import com.anush.hamrospace.listing.dto.request.ListingFilterRequest;
 import com.anush.hamrospace.listing.entity.Listing;
-import com.anush.hamrospace.listing.mapper.ListingMapper;
+import com.anush.hamrospace.listing.dto.response.PublicListingSummaryResponse;
 import com.anush.hamrospace.listing.repository.ListingRepository;
+import com.anush.hamrospace.listing.service.PublicListingSummaryAssembler;
 import com.anush.hamrospace.listing.specification.ListingSpecification;
 import com.anush.hamrospace.listing.util.SpatialUtils;
 import com.anush.hamrospace.recommendation.algorithm.BestMatchScorer;
@@ -42,7 +43,7 @@ import lombok.RequiredArgsConstructor;
 public class RecommendationServiceImpl implements RecommendationService {
 
     private final ListingRepository listingRepository;
-    private final ListingMapper listingMapper;
+    private final PublicListingSummaryAssembler publicSummaryAssembler;
     private final SpatialUtils spatialUtils;
     private final BestMatchScorer bestMatchScorer;
     private final RecommendationProperties properties;
@@ -74,9 +75,19 @@ public class RecommendationServiceImpl implements RecommendationService {
 
         Specification<Listing> spec = ListingSpecification.buildSpecification(null, filter, centerPoint);
         Page<Listing> page = listingRepository.findAll(spec, pageable);
-
-        return PageResponse.from(page,
-                listing -> new RecommendedListingResponse(listingMapper.toSummaryResponse(listing), null, null, null));
+        List<PublicListingSummaryResponse> summaries = publicSummaryAssembler.toResponses(page.getContent());
+        List<RecommendedListingResponse> content = summaries.stream()
+                .map(listing -> new RecommendedListingResponse(listing, null, null, null))
+                .toList();
+        return PageResponse.<RecommendedListingResponse>builder()
+                .content(content)
+                .page(page.getNumber())
+                .size(page.getSize())
+                .totalElements(page.getTotalElements())
+                .totalPages(page.getTotalPages())
+                .hasNext(page.hasNext())
+                .hasPrevious(page.hasPrevious())
+                .build();
     }
 
     private PageResponse<RecommendedListingResponse> bestMatch(ListingFilterRequest filter,
@@ -146,20 +157,21 @@ public class RecommendationServiceImpl implements RecommendationService {
         int from = (int) Math.min(pageable.getOffset(), scored.size());
         int to = Math.min(from + pageable.getPageSize(), scored.size());
 
-        List<RecommendedListingResponse> content = scored.subList(from, to).stream()
-                .map(this::toResponse)
-                .toList();
+        List<ScoredListing> selected = scored.subList(from, to);
+        List<PublicListingSummaryResponse> summaries = publicSummaryAssembler
+                .toResponses(selected.stream().map(ScoredListing::listing).toList());
+        List<RecommendedListingResponse> content = new ArrayList<>(selected.size());
+        for (int i = 0; i < selected.size(); i++) {
+            ScoredListing scoredItem = selected.get(i);
+            content.add(new RecommendedListingResponse(
+                    summaries.get(i),
+                    scoredItem.breakdown().total(),
+                    scoredItem.distanceKm(),
+                    scoredItem.breakdown()));
+        }
 
         Page<RecommendedListingResponse> page = new PageImpl<>(content, pageable, scored.size());
         return PageResponse.from(page);
-    }
-
-    private RecommendedListingResponse toResponse(ScoredListing scored) {
-        return new RecommendedListingResponse(
-                listingMapper.toSummaryResponse(scored.listing()),
-                scored.breakdown().total(),
-                scored.distanceKm(),
-                scored.breakdown());
     }
 
     private static int compareByScore(ScoredListing first, ScoredListing second) {

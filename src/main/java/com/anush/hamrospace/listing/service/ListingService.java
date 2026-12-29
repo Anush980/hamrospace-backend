@@ -9,12 +9,13 @@ import com.anush.hamrospace.listing.dto.request.ListingFilterRequest;
 import com.anush.hamrospace.listing.dto.request.ListingUpdateRequest;
 import com.anush.hamrospace.listing.dto.response.ListingDetailedResponse;
 import com.anush.hamrospace.listing.dto.response.ListingSummaryResponse;
+import com.anush.hamrospace.listing.dto.response.PublicListingSummaryResponse;
 
 public interface ListingService {
     
     PageResponse<ListingSummaryResponse> getMyListings(ListingFilterRequest filterRequest,PaginationRequest paginationRequest);
 
-    PageResponse<ListingSummaryResponse> searchListingsPublic(ListingFilterRequest filterRequest,
+    PageResponse<PublicListingSummaryResponse> searchListingsPublic(ListingFilterRequest filterRequest,
             PaginationRequest paginationRequest);
 
     ListingDetailedResponse getListingById(UUID listingId);
