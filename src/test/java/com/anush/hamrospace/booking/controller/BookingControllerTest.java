@@ -29,6 +29,7 @@ import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 import com.anush.hamrospace.booking.dto.request.BookingCancelRequest;
 import com.anush.hamrospace.booking.dto.request.BookingCreateRequest;
 import com.anush.hamrospace.booking.dto.request.BookingFilterRequest;
+import com.anush.hamrospace.booking.dto.response.AdminBookingSummaryResponse;
 import com.anush.hamrospace.booking.dto.response.BookingDetailedResponse;
 import com.anush.hamrospace.booking.dto.response.BookingSummaryResponse;
 import com.anush.hamrospace.booking.enums.BookingFeeStatus;
@@ -64,6 +65,33 @@ class BookingControllerTest {
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setValidator(validator)
                 .build();
+    }
+
+    @Test
+    void adminBookingListDelegatesWithFilters() throws Exception {
+        PageResponse<AdminBookingSummaryResponse> page = PageResponse.<AdminBookingSummaryResponse>builder()
+                .content(List.of())
+                .page(0)
+                .size(10)
+                .totalElements(0)
+                .totalPages(0)
+                .hasNext(false)
+                .hasPrevious(false)
+                .build();
+        when(service.getAdminBookings(any(BookingFilterRequest.class), any(PaginationRequest.class)))
+                .thenReturn(page);
+
+        mockMvc.perform(get("/v1/bookings/admin")
+                        .param("bookingStatus", "ACCEPTED")
+                        .param("bookingFeeStatus", "PENDING")
+                        .param("pageSize", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        ArgumentCaptor<BookingFilterRequest> filterCaptor = ArgumentCaptor.forClass(BookingFilterRequest.class);
+        verify(service).getAdminBookings(filterCaptor.capture(), any(PaginationRequest.class));
+        assertThat(filterCaptor.getValue().bookingStatus()).isEqualTo(BookingStatus.ACCEPTED);
+        assertThat(filterCaptor.getValue().bookingFeeStatus()).isEqualTo(BookingFeeStatus.PENDING);
     }
 
     @Test

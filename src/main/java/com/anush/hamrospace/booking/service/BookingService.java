@@ -7,6 +7,7 @@ import com.anush.hamrospace.booking.dto.request.BookingCancelRequest;
 import com.anush.hamrospace.booking.dto.request.BookingCreateRequest;
 import com.anush.hamrospace.booking.dto.request.BookingFilterRequest;
 import com.anush.hamrospace.booking.dto.response.AdminSettlementResponse;
+import com.anush.hamrospace.booking.dto.response.AdminBookingSummaryResponse;
 import com.anush.hamrospace.booking.dto.response.BookingDetailedResponse;
 import com.anush.hamrospace.booking.dto.response.BookingSummaryResponse;
 import com.anush.hamrospace.booking.dto.response.CancellationPreviewResponse;
@@ -36,6 +37,9 @@ public interface BookingService {
     BookingDetailedResponse completeBooking(UUID bookingId);
 
     PageResponse<BookingSummaryResponse> getMyBookings(BookingFilterRequest filterRequest,
+            PaginationRequest paginationRequest);
+
+    PageResponse<AdminBookingSummaryResponse> getAdminBookings(BookingFilterRequest filterRequest,
             PaginationRequest paginationRequest);
 
     PageResponse<BookingSummaryResponse> getHostRequests(PaginationRequest paginationRequest);

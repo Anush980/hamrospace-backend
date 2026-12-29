@@ -4,6 +4,7 @@ import com.anush.hamrospace.booking.dto.request.BookingCancelRequest;
 import com.anush.hamrospace.booking.dto.request.BookingCreateRequest;
 import com.anush.hamrospace.booking.dto.request.BookingFilterRequest;
 import com.anush.hamrospace.booking.dto.request.CounterOfferRequest;
+import com.anush.hamrospace.booking.dto.response.AdminBookingSummaryResponse;
 import com.anush.hamrospace.booking.dto.response.BookingDetailedResponse;
 import com.anush.hamrospace.booking.dto.response.BookingSummaryResponse;
 import com.anush.hamrospace.booking.service.BookingService;
@@ -67,6 +68,16 @@ public class BookingController {
     @Operation(summary = "Get booking by id")
     public ApiResponse<BookingDetailedResponse> getBookingById(@PathVariable("id") UUID bookingId) {
         return ApiResponse.ok("Booking fetched successfully", bookingService.getBookingById(bookingId));
+    }
+
+    @GetMapping("/admin")
+    @Operation(summary = "List all bookings for admins")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ApiResponse<PageResponse<AdminBookingSummaryResponse>> getAdminBookings(
+            @Valid BookingFilterRequest filterRequest,
+            @Valid PaginationRequest paginationRequest) {
+        return ApiResponse.ok("Admin bookings fetched successfully",
+                bookingService.getAdminBookings(filterRequest, paginationRequest));
     }
 
     @GetMapping("/requests")

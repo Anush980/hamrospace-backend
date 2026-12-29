@@ -24,7 +24,9 @@ public class BookingSpecification {
 
             List<Predicate> predicates = new ArrayList<>();
             predicates.add(cb.isNull(root.get("deletedAt")));
-            predicates.add(cb.equal(root.get("guest").get("id"), guestId));
+            if (guestId != null) {
+                predicates.add(cb.equal(root.get("guest").get("id"), guestId));
+            }
 
             if (filter != null) {
                 if (filter.bookingFeeStatus() != null) {
